@@ -2,7 +2,7 @@
 
 ## Current version
 
-- Phase: 4 — Inventory, Shopping & Economy (COMPLETE).
+- Phase: 5 — NPCs, Dialogue, Animals & Town Environment (COMPLETE).
 - Project version: `1.0.0+1`.
 
 ## Completed
@@ -72,7 +72,41 @@
   InventoryScreen, shop interaction near coordinates (550, 230).
 - **ActionButtons**: inventory button enabled (no longer placeholder).
 - **AppRouter**: added inventoryRoute and shopRoute constants.
-- Tests: 91 passing (44 existing + 47 new Phase 4 tests).
+- Tests: 91 passing (44 existing + 47 Phase 4).
+- `flutter analyze`: clean (0 errors).
+- `flutter build apk --debug`: succeeded.
+
+### Phase 5 — NPCs, Dialogue, Animals & Town Environment (COMPLETE)
+- **NPC feature**: NPCFeature abstract contract + NpcFeatureImpl
+  (spawn/despawn/update schedules/nearest/dialogue/gift/friendship JSON).
+- **NPC data models**: NPCRole, NPCPersonality, ScheduleEntry, NPCData,
+  NPCFriendship, DialogueLine/Node/Choice, NPCRegistry.
+- **6 default villagers**: Mara (mayor), Tom (farmer), Elsa (gardener),
+  Leo (fisher), Sam (carpenter), Luna (resident) — each with home location,
+  schedule, dialogue lines, gift preferences.
+- **DialogueSystem**: active conversation tracking, current line, advance,
+  start/end, dialogue lines by context, gift preferences lookup.
+- **NPCComponent**: Flame component with idle/walk/talk animation states,
+  schedule-based target movement, procedural pixel-art rendering.
+- **Animals feature**: AnimalsFeature abstract contract +
+  AnimalsFeatureImpl (spawn/default animals, care updates, wandering,
+  feed/collect product/pet follow, JSON serialization).
+- **Animal data models**: AnimalType, AnimalCategory, AnimalCareState,
+  AnimalProductionState, AnimalData, AnimalState, AnimalRegistry.
+- **5 default animals**: chicken, cow, sheep (farm), dog, cat (pets).
+- **AnimalComponent**: procedural drawing per animal type, wander logic,
+  pet follow-target behavior, idle/walk animation states.
+- **Town environment**: GeneralStoreComponent, VillagerHouseComponent,
+  NoticeBoardComponent, ParkBenchComponent, CommunityGardenComponent,
+  initializeTown() method.
+- **PlayerSave extended**: npcFriendships, animalStates fields with JSON
+  serialization, copyWith, equality, hashCode.
+- **GameWorld integration**: npcFeature, dialogueSystem, animalRegistry,
+  animalsFeature getters; NPCs and animals spawned in initialize(),
+  updated each frame.
+- **GameScreen**: NPC dialogue/gift interaction dialogs, animal
+  feed/collect/pet-follow interaction dialogs, nearest-NPC/animal lookup.
+- Tests: 91 passing (all existing).
 - `flutter analyze`: clean (0 errors).
 - `flutter build apk --debug`: succeeded.
 
@@ -82,9 +116,8 @@
 
 ## Pending
 
-- Phase 5: Life Systems (weather, seasons, day/night expansion,
-  festivals, achievements).
+- Phase 6: Storage system, weather/seasons, festivals, achievements.
 
 ## Next milestone
 
-- Phase 5: Life Systems.
+- Phase 6: Storage & seasonal systems.

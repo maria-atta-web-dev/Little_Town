@@ -92,7 +92,51 @@ referenced directly from gameplay.
   SellingFeatureImpl, ShopFeatureImpl (lazy-init). `GameScreen` wires
   economy coins to HUD, inventory button opens InventoryScreen.
 
-## 8. Future decisions
+## 8. Phase 5 implementation notes
+
+- **NPC feature**: `NpcFeature` abstract contract + `NpcFeatureImpl`
+  (spawn/despawn/updateSchedules/nearestNPC/dialogueFor/startConversation/
+  giveGift/friendships JSON). Uses `NPCRegistry` for NPC data definitions.
+- **NPC data models**: `NPCRole`, `NPCPersonality`, `ScheduleEntry`,
+  `NPCData`, `NPCFriendship`, `DialogueLine`/`DialogueNode`/`DialogueChoice`,
+  `NPCRegistry` + `createDefaultNPCRegistry()` with 6 villagers.
+- **DialogueSystem**: Tracks active conversation (`_currentNpcId`,
+  `_currentNodeId`, `_lineIndex`), provides `currentLine`, `advance()`,
+  `start()`, `end()`, `getDialogueLines()`, `getGiftPreferences()`.
+- **NPCComponent**: Flame `PositionComponent` subclass with idle/walk/talk
+  animation states, schedule-based target movement via `setTarget()`,
+  procedural pixel-art rendering per NPC type.
+- **6 default villagers**: Mara (mayor), Tom (farmer), Elsa (gardener),
+  Leo (fisher), Sam (carpenter), Luna (resident) — each with home
+  location, `ScheduleEntry` list for daily routine, dialogue map,
+  gift preferences map.
+- **Animals feature**: `AnimalsFeature` abstract contract +
+  `AnimalsFeatureImpl` (spawnAnimal/spawnDefaultAnimals/updateCare/
+  updateWandering/feedAnimal/collectProduct/togglePetFollow/JSON).
+- **Animal data models**: `AnimalType`, `AnimalCategory`,
+  `AnimalCareState`, `AnimalProductionState`, `AnimalData`, `AnimalState`,
+  `AnimalRegistry` + `createDefaultAnimalRegistry()` with 5 animals.
+- **AnimalComponent**: Flame `PositionComponent` subclass with procedural
+  drawing per animal type (chicken, cow, sheep, dog, cat), wander logic
+  using `updateWander()`, pet follow-target via `setFollowTarget()`,
+  idle/walk animation states.
+- **5 default animals**: Chicken, Cow, Sheep (farm, produce items),
+  Dog, Cat (pets, follow player).
+- **Town environment**: `EnvironmentManager` extended with
+  `initializeTown()`, `GeneralStoreComponent`, `VillagerHouseComponent`,
+  `NoticeBoardComponent`, `ParkBenchComponent`, `CommunityGardenComponent`,
+  town path hitboxes.
+- **PlayerSave extended**: `npcFriendships` (`List<NPCFriendship>`) and
+  `animalStates` (`List<AnimalState>`) fields with JSON serialization,
+  `copyWith`, `==`, `hashCode`.
+- **GameWorld integration**: `npcFeature`, `dialogueSystem`,
+  `animalRegistry`, `animalsFeature` getters; NPCs and animals spawned
+  in `initialize()`, updated each frame in `update()`.
+- **GameScreen**: NPC dialogue/gift interaction `AlertDialog`s, animal
+  feed/collect/pet-follow interaction `AlertDialog`s, nearest-NPC and
+  nearest-animal lookup by position.
+
+## 9. Future decisions
 
 - Introduce Riverpod or equivalent for state management.
 - Add Forge2D once gameplay physics are required.

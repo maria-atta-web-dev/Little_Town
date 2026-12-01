@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flame/game.dart';
+import 'package:vector_math/vector_math.dart';
 
 import 'package:my_little_town/game/my_little_town_game.dart';
 import 'package:my_little_town/game/world/game_world.dart';
@@ -11,17 +12,20 @@ import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/economy/selling.dart';
 import 'package:my_little_town/features/shop/shop.dart';
+import 'package:my_little_town/features/npc/npc.dart';
+import 'package:my_little_town/features/animals/animals.dart';
 
 import 'widgets/game_hud.dart';
 import 'inventory_screen/inventory_screen.dart';
 import 'shop_screen/shop_screen.dart';
 
-/// Phase 4 game screen hosting the Flame game with farming HUD.
+/// Phase 5 game screen hosting the Flame game with NPC, animal, and
+/// interaction systems.
 ///
-/// The Flame game renders the world, player, and farm plots. Flutter widgets
-/// on top provide touch controls (joystick), tool selection, seed selection,
-/// and feedback messages. Input from the HUD is routed to the game world's
-/// farming system and player movement controller.
+/// The Flame game renders the world, player, farm plots, NPCs, and animals.
+/// Flutter widgets on top provide touch controls, tool selection, and
+/// feedback. Interacting with NPCs opens a dialogue dialog; interacting with
+/// animals opens a care/collection dialog.
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
 
@@ -34,6 +38,7 @@ class _GameScreenState extends State<GameScreen> {
 
   final int _energy = 100;
   String _feedbackMessage = 'Welcome to your farm!';
+  String? _dialogueNpcId;
 
   @override
   void initState() {
@@ -51,6 +56,12 @@ class _GameScreenState extends State<GameScreen> {
   SellingFeature get _selling => _world.selling;
 
   ShopFeature get _shop => _world.shop;
+
+  NpcFeatureImpl get _npcFeature => _world.npcFeature;
+
+  DialogueSystem get _dialogue => _world.dialogueSystem;
+
+  AnimalsFeatureImpl get _animals => _world.animalsFeature;
 
   String _formatTimeOfDay(int secondsOfDay) {
     final hours = (secondsOfDay ~/ 3600) % 24;
@@ -73,6 +84,23 @@ class _GameScreenState extends State<GameScreen> {
   void _onInteract() {
     final worldPos = _world.playerFeature.movementController.position;
 
+    // Check for NPC interaction first
+    final nearestNPC = _npcFeature.nearestNPC(
+      worldPos,
+      _world.playerFeature.config.interactionRange,
+    );
+    if (nearestNPC != null) {
+      _openNPCInteraction(nearestNPC.id);
+      return;
+    }
+
+    // Check for animal interaction
+    final nearestAnimal = _nearestAnimal(worldPos);
+    if (nearestAnimal != null) {
+      _openAnimalInteraction(nearestAnimal.id);
+      return;
+    }
+
     // Check for shop interaction (near the shop area at the town path)
     final shopRect = const ui.Rect.fromLTWH(500, 200, 100, 60);
     final playerRect = ui.Rect.fromLTWH(worldPos.x - 8, worldPos.y - 8, 16, 16);
@@ -90,6 +118,120 @@ class _GameScreenState extends State<GameScreen> {
     if (result == FarmingActionResult.success) {
       _world.playerFeature.useTool();
     }
+  }
+
+  AnimalComponent? _nearestAnimal(Vector2 position) {
+    AnimalComponent? nearest;
+    var nearestDistance = 48.0;
+    for (final comp in _animals.components) {
+      final dist = position.distanceTo(comp.position);
+      if (dist <= nearestDistance) {
+        nearestDistance = dist;
+        nearest = comp;
+      }
+    }
+    return nearest;
+  }
+
+  void _openNPCInteraction(String npcId) {
+    final data = _npcFeature.npcData(npcId);
+    if (data == null) return;
+
+    _dialogueNpcId = npcId;
+    _dialogue.start(npcId);
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => _NPCInteractionDialog(
+        npc: data,
+        dialogue: _dialogue,
+        npcFeature: _npcFeature,
+        inventory: _inventory,
+        onGiftSelected: (itemId) {
+          _giveGift(npcId, itemId);
+        },
+        onClose: () {
+          _dialogue.end();
+          _dialogueNpcId = null;
+          Navigator.pop(context);
+        },
+      ),
+    );
+  }
+
+  void _giveGift(String npcId, String itemId) {
+    final result = _npcFeature.giveGift(npcId, itemId);
+    if (result.success) {
+      _inventory.remove(itemId, 1);
+      _setFeedback(result.message);
+    } else {
+      _setFeedback(result.message);
+    }
+  }
+
+  void _openAnimalInteraction(String animalId) {
+    final state = _animals.stateFor(animalId);
+    if (state == null) return;
+    final data = _animals.dataFor(state.type);
+    if (data == null) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => _AnimalInteractionDialog(
+        animal: data,
+        state: state,
+        animalsFeature: _animals,
+        inventory: _inventory,
+        onFeed: () => _feedAnimal(animalId),
+        onCollect: () => _collectProduct(animalId),
+        onToggleFollow: () => _togglePetFollow(animalId),
+        onClose: () => Navigator.pop(context),
+      ),
+    );
+  }
+
+  void _feedAnimal(String animalId) {
+    final state = _animals.stateFor(animalId);
+    if (state == null) return;
+    final data = _animals.dataFor(state.type);
+    if (data == null) return;
+
+    // Check if player has the feed item
+    if (!_inventory.has(data.feedItemId, 1)) {
+      _setFeedback(
+        "You don't have any ${data.feedItemId} to feed ${data.name}.",
+      );
+      return;
+    }
+
+    final result = _animals.feedAnimal(animalId, data.feedItemId);
+    if (result.success) {
+      _inventory.remove(data.feedItemId, 1);
+      _setFeedback(result.message);
+    } else {
+      _setFeedback(result.message);
+    }
+  }
+
+  void _collectProduct(String animalId) {
+    final result = _animals.collectProduct(animalId);
+    if (result.success) {
+      _inventory.add(result.itemId, result.quantity);
+      _setFeedback(result.message);
+    } else {
+      _setFeedback(result.message);
+    }
+  }
+
+  void _togglePetFollow(String animalId) {
+    final state = _animals.stateFor(animalId);
+    if (state == null) return;
+    final worldPos = _world.playerFeature.movementController.position;
+    _animals.togglePetFollow(animalId, worldPos);
+    final isFollowing = _animals.stateFor(animalId)?.isFollowingPlayer ?? false;
+    _setFeedback(isFollowing ? 'Pet is now following you.' : 'Pet stays put.');
   }
 
   void _openShop() {
@@ -209,6 +351,180 @@ class _GameScreenState extends State<GameScreen> {
           feedbackMessage: _feedbackMessage,
         ),
       ],
+    );
+  }
+}
+
+/// Dialog shown when interacting with an NPC.
+///
+/// Displays the NPC's name, current dialogue line, and buttons to continue
+/// the conversation, give a gift, or close the interaction.
+class _NPCInteractionDialog extends StatefulWidget {
+  const _NPCInteractionDialog({
+    required this.npc,
+    required this.dialogue,
+    required this.npcFeature,
+    required this.inventory,
+    required this.onGiftSelected,
+    required this.onClose,
+  });
+
+  final NPCData npc;
+  final DialogueSystem dialogue;
+  final NpcFeatureImpl npcFeature;
+  final InventoryFeature inventory;
+  final ValueChanged<String> onGiftSelected;
+  final VoidCallback onClose;
+
+  @override
+  State<_NPCInteractionDialog> createState() => _NPCInteractionDialogState();
+}
+
+class _NPCInteractionDialogState extends State<_NPCInteractionDialog> {
+  String? _selectedGiftItemId;
+
+  @override
+  Widget build(BuildContext context) {
+    final friendship = widget.npcFeature.friendshipFor(widget.npc.id);
+    final level = friendship.level;
+
+    return AlertDialog(
+      title: Text('${widget.npc.name} (Level $level)'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.dialogue.currentLine ?? '...'),
+          const SizedBox(height: 16),
+          if (widget.inventory.occupiedSlotCount > 0) ...[
+            const Text(
+              'Give a gift:',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, children: _buildGiftOptions(friendship)),
+          ],
+        ],
+      ),
+      actions: [
+        if (widget.dialogue.hasMoreLines)
+          TextButton(
+            onPressed: () {
+              setState(() {
+                widget.dialogue.advance();
+              });
+            },
+            child: const Text('Next'),
+          ),
+        TextButton(onPressed: widget.onClose, child: const Text('Goodbye')),
+      ],
+    );
+  }
+
+  List<Widget> _buildGiftOptions(NPCFriendship friendship) {
+    final prefs = widget.npcFeature.registry.allNPCs
+        .firstWhere((n) => n.id == widget.npc.id)
+        .giftPreferences;
+    final result = <Widget>[];
+
+    for (final entry in prefs.entries) {
+      final itemId = entry.key;
+      final change = entry.value;
+      final hasItem = widget.inventory.has(itemId, 1);
+      if (!hasItem) continue;
+
+      final item = widget.npcFeature.registry.allNPCs.expand((_) => <String>[]);
+      // Look up item name from item registry via NPC feature is not available
+      // here, so just show the item id.
+      result.add(
+        ChoiceChip(
+          label: Text('$itemId (+$change)'),
+          selected: _selectedGiftItemId == itemId,
+          onSelected: hasItem
+              ? (_) => setState(() => _selectedGiftItemId = itemId)
+              : null,
+        ),
+      );
+    }
+
+    if (_selectedGiftItemId != null && result.isNotEmpty) {
+      result.add(
+        TextButton(
+          onPressed: () {
+            widget.onGiftSelected(_selectedGiftItemId!);
+            Navigator.pop(context);
+          },
+          child: const Text('Give Gift'),
+        ),
+      );
+    }
+
+    return result;
+  }
+}
+
+/// Dialog shown when interacting with an animal.
+///
+/// Displays the animal's name, type, care state, and buttons to feed,
+/// collect product, or toggle follow (for pets).
+class _AnimalInteractionDialog extends StatelessWidget {
+  const _AnimalInteractionDialog({
+    required this.animal,
+    required this.state,
+    required this.animalsFeature,
+    required this.inventory,
+    required this.onFeed,
+    required this.onCollect,
+    required this.onToggleFollow,
+    required this.onClose,
+  });
+
+  final AnimalData animal;
+  final AnimalState state;
+  final AnimalsFeatureImpl animalsFeature;
+  final InventoryFeature inventory;
+  final VoidCallback onFeed;
+  final VoidCallback onCollect;
+  final VoidCallback onToggleFollow;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final isPet = animal.isPet;
+    final isHungry = state.careState == AnimalCareState.hungry;
+    final canCollect =
+        state.productionState == AnimalProductionState.productReady;
+
+    return AlertDialog(
+      title: Text('${animal.name} (${animal.type})'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Care: ${state.careState} ${isHungry ? '(hungry!)' : ''}'),
+          if (animal.produces)
+            Text('Product: ${canCollect ? 'Ready!' : 'Not yet'}'),
+          const SizedBox(height: 12),
+          if (!isPet) ...[
+            TextButton(
+              onPressed: isHungry ? onFeed : null,
+              child: const Text('Feed'),
+            ),
+            if (canCollect)
+              TextButton(
+                onPressed: onCollect,
+                child: const Text('Collect Product'),
+              ),
+          ] else ...[
+            TextButton(
+              onPressed: onToggleFollow,
+              child: Text(
+                state.isFollowingPlayer ? 'Stop Following' : 'Follow Me',
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          TextButton(onPressed: onClose, child: const Text('Close')),
+        ],
+      ),
     );
   }
 }

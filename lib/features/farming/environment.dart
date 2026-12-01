@@ -277,6 +277,240 @@ class BridgeComponent extends WorldObject {
   }
 }
 
+/// Renders a pixel-style general store building.
+class GeneralStoreComponent extends WorldObject {
+  GeneralStoreComponent({required ui.Rect hitbox})
+    : super(
+        id: 'general_store',
+        hitbox: hitbox,
+        interactionLabel: 'General Store',
+      );
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+
+    final paint = ui.Paint();
+    final w = size.x;
+    final h = size.y;
+
+    // Walls
+    paint.color = const ui.Color(0xFF795548);
+    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.3, w, h * 0.7), paint);
+
+    // Roof
+    paint.color = const ui.Color(0xFF5D4037);
+    final roofPath = ui.Path()
+      ..moveTo(0, h * 0.3)
+      ..lineTo(w * 0.5, 0)
+      ..lineTo(w, h * 0.3)
+      ..close();
+    canvas.drawPath(roofPath, paint);
+
+    // Store sign
+    paint.color = const ui.Color(0xFFFFD700);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.1, h * 0.05, w * 0.8, h * 0.1),
+      paint,
+    );
+
+    // Door
+    paint.color = const ui.Color(0xFF3E2723);
+    final doorW = w * 0.25;
+    final doorH = h * 0.3;
+    canvas.drawRect(
+      ui.Rect.fromLTWH((w - doorW) / 2, h * 0.7, doorW, doorH),
+      paint,
+    );
+
+    // Window
+    paint.color = const ui.Color(0xFF87CEEB);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.15, h * 0.45, w * 0.15, h * 0.12),
+      paint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.7, h * 0.45, w * 0.15, h * 0.12),
+      paint,
+    );
+  }
+}
+
+/// Renders a pixel-style villager house.
+class VillagerHouseComponent extends WorldObject {
+  VillagerHouseComponent({required ui.Rect hitbox, required this.npcId})
+    : super(id: 'house_$npcId', hitbox: hitbox, interactionLabel: 'Home');
+
+  /// The NPC who lives in this house.
+  final String npcId;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+
+    final paint = ui.Paint();
+    final w = size.x;
+    final h = size.y;
+
+    // Walls
+    paint.color = const ui.Color(0xFF8D6E63);
+    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.35, w, h * 0.65), paint);
+
+    // Roof
+    paint.color = const ui.Color(0xFF4E342E);
+    final roofPath = ui.Path()
+      ..moveTo(0, h * 0.35)
+      ..lineTo(w * 0.5, h * 0.05)
+      ..lineTo(w, h * 0.35)
+      ..close();
+    canvas.drawPath(roofPath, paint);
+
+    // Door
+    paint.color = const ui.Color(0xFF3E2723);
+    final doorW = w * 0.2;
+    final doorH = h * 0.25;
+    canvas.drawRect(
+      ui.Rect.fromLTWH((w - doorW) / 2, h * 0.75, doorW, doorH),
+      paint,
+    );
+
+    // Window
+    paint.color = const ui.Color(0xFF87CEEB);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.15, h * 0.5, w * 0.12, h * 0.1),
+      paint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.73, h * 0.5, w * 0.12, h * 0.1),
+      paint,
+    );
+  }
+}
+
+/// Renders a town notice board.
+class NoticeBoardComponent extends WorldObject {
+  NoticeBoardComponent({required ui.Rect hitbox})
+    : super(
+        id: 'notice_board',
+        hitbox: hitbox,
+        isSolid: false,
+        interactionLabel: 'Notice Board',
+      );
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+
+    final paint = ui.Paint();
+    final w = size.x;
+    final h = size.y;
+
+    // Post
+    paint.color = const ui.Color(0xFF5D4037);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.45, h * 0.5, w * 0.1, h * 0.5),
+      paint,
+    );
+
+    // Board
+    paint.color = const ui.Color(0xFF3E2723);
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h * 0.5), paint);
+
+    // Papers
+    paint.color = const ui.Color(0xFFFFFFFF);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.1, h * 0.1, w * 0.8, h * 0.15),
+      paint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.1, h * 0.3, w * 0.8, h * 0.15),
+      paint,
+    );
+  }
+}
+
+/// Renders a park bench.
+class ParkBenchComponent extends WorldObject {
+  ParkBenchComponent({required ui.Rect hitbox})
+    : super(
+        id: 'park_bench',
+        hitbox: hitbox,
+        isSolid: false,
+        interactionLabel: 'Park Bench',
+      );
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+
+    final paint = ui.Paint();
+    final w = size.x;
+    final h = size.y;
+
+    // Legs
+    paint.color = const ui.Color(0xFF5D4037);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.15, h * 0.7, w * 0.1, h * 0.3),
+      paint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.75, h * 0.7, w * 0.1, h * 0.3),
+      paint,
+    );
+
+    // Seat
+    paint.color = const ui.Color(0xFF795548);
+    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.65, w, h * 0.1), paint);
+
+    // Backrest
+    paint.color = const ui.Color(0xFF5D4037);
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h * 0.65), paint);
+  }
+}
+
+/// Renders a community garden plot.
+class CommunityGardenComponent extends WorldObject {
+  CommunityGardenComponent({required ui.Rect hitbox})
+    : super(
+        id: 'community_garden',
+        hitbox: hitbox,
+        isSolid: false,
+        interactionLabel: 'Community Garden',
+      );
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+
+    final paint = ui.Paint();
+    final w = size.x;
+    final h = size.y;
+
+    // Garden border
+    paint.color = const ui.Color(0xFF5D4037);
+    paint.style = ui.PaintingStyle.stroke;
+    paint.strokeWidth = 2.0;
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h), paint);
+
+    // Plants
+    paint.color = const ui.Color(0xFF4CAF50);
+    for (int i = 0; i < 4; i++) {
+      for (int j = 0; j < 3; j++) {
+        canvas.drawCircle(
+          ui.Offset(w * 0.2 + i * w * 0.2, h * 0.2 + j * h * 0.3),
+          w * 0.06,
+          paint,
+        );
+      }
+    }
+
+    // Flowers
+    paint.color = const ui.Color(0xFFFF5722);
+    canvas.drawCircle(ui.Offset(w * 0.1, h * 0.1), w * 0.05, paint);
+    canvas.drawCircle(ui.Offset(w * 0.9, h * 0.9), w * 0.05, paint);
+  }
+}
+
 /// Manages all environment objects in the game world.
 class EnvironmentManager extends Component {
   EnvironmentManager();
@@ -321,6 +555,17 @@ class EnvironmentManager extends Component {
     _addBridge();
   }
 
+  /// Initializes the town environment connected to the farm.
+  void initializeTown() {
+    _addGeneralStore();
+    _addVillagerHouses();
+    _addTownPaths();
+    _addNoticeBoard();
+    _addParkBench();
+    _addCommunityGarden();
+    _addTownTrees();
+  }
+
   void _addFarmhouse() {
     addObject(
       FarmhouseComponent(hitbox: const ui.Rect.fromLTWH(200, 150, 160, 140)),
@@ -333,12 +578,68 @@ class EnvironmentManager extends Component {
     );
   }
 
+  void _addGeneralStore() {
+    addObject(
+      GeneralStoreComponent(hitbox: const ui.Rect.fromLTWH(500, 200, 100, 60)),
+    );
+  }
+
+  void _addVillagerHouses() {
+    addObject(
+      VillagerHouseComponent(
+        hitbox: const ui.Rect.fromLTWH(680, 150, 90, 70),
+        npcId: 'npc_mayor_mara',
+      ),
+    );
+    addObject(
+      VillagerHouseComponent(
+        hitbox: const ui.Rect.fromLTWH(80, 390, 80, 60),
+        npcId: 'npc_farmer_tom',
+      ),
+    );
+    addObject(
+      VillagerHouseComponent(
+        hitbox: const ui.Rect.fromLTWH(660, 390, 80, 60),
+        npcId: 'npc_gardener_elsa',
+      ),
+    );
+    addObject(
+      VillagerHouseComponent(
+        hitbox: const ui.Rect.fromLTWH(460, 440, 80, 60),
+        npcId: 'npc_fisher_leo',
+      ),
+    );
+    addObject(
+      VillagerHouseComponent(
+        hitbox: const ui.Rect.fromLTWH(720, 340, 80, 60),
+        npcId: 'npc_carpenter_sam',
+      ),
+    );
+    addObject(
+      VillagerHouseComponent(
+        hitbox: const ui.Rect.fromLTWH(580, 290, 80, 60),
+        npcId: 'npc_resident_luna',
+      ),
+    );
+  }
+
   void _addTrees() {
     final positions = <ui.Rect>[
       const ui.Rect.fromLTWH(50, 50, 60, 80),
       const ui.Rect.fromLTWH(620, 60, 70, 90),
       const ui.Rect.fromLTWH(120, 400, 50, 70),
       const ui.Rect.fromLTWH(560, 450, 60, 80),
+    ];
+    for (final rect in positions) {
+      addObject(TreeComponent(hitbox: rect));
+    }
+  }
+
+  void _addTownTrees() {
+    final positions = <ui.Rect>[
+      const ui.Rect.fromLTWH(780, 60, 50, 70),
+      const ui.Rect.fromLTWH(820, 200, 60, 80),
+      const ui.Rect.fromLTWH(750, 350, 50, 70),
     ];
     for (final rect in positions) {
       addObject(TreeComponent(hitbox: rect));
@@ -359,6 +660,40 @@ class EnvironmentManager extends Component {
   void _addPaths() {
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(260, 290, 40, 140)));
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(460, 290, 20, 30)));
+  }
+
+  void _addTownPaths() {
+    _addPaths();
+    // Path from farm to town
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(500, 150, 20, 110)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(550, 260, 150, 20)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(680, 140, 20, 30)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(680, 380, 20, 30)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(460, 440, 20, 30)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(580, 280, 20, 30)));
+  }
+
+  void _addNoticeBoard() {
+    addObject(
+      NoticeBoardComponent(hitbox: const ui.Rect.fromLTWH(600, 200, 20, 30)),
+    );
+  }
+
+  void _addParkBench() {
+    addObject(
+      ParkBenchComponent(hitbox: const ui.Rect.fromLTWH(640, 280, 40, 20)),
+    );
+    addObject(
+      ParkBenchComponent(hitbox: const ui.Rect.fromLTWH(740, 200, 40, 20)),
+    );
+  }
+
+  void _addCommunityGarden() {
+    addObject(
+      CommunityGardenComponent(
+        hitbox: const ui.Rect.fromLTWH(640, 340, 120, 100),
+      ),
+    );
   }
 
   void _addWater() {

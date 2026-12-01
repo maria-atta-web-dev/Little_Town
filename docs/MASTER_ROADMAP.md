@@ -45,17 +45,35 @@
 - [x] Shops: general store with buying/selling
 - [x] Economy: coins, buy/sell transactions, transaction history
 - [x] Inventory screen: slot-based grid, category filtering, sell all
-- [ ] NPCs with daily routines and dialogue
-- [ ] Storage system
+- [x] Phase 4 inventory & economy report
 
-## Phase 5 — Life Systems
+## Phase 5 — NPCs, Dialogue, Animals & Town Environment (complete)
 
-- [ ] Weather, seasons, day/night expansion, festivals, achievements
+- [x] NPCs with daily routines and dialogue (6 villagers)
+- [x] Friendship system with gift-giving
+- [x] Animals: chicken, cow, sheep, dog, cat with care and products
+- [x] Town environment: general store, villager houses, notice board, bench, garden
+- [x] NPCComponent and AnimalComponent procedural rendering
+- [x] PlayerSave extended with npcFriendships and animalStates
+- [x] GameWorld/GameScreen integration for NPCs and animals
+- [x] Phase 5 NPCs, animals & town report
 
-## Phase 6 — Polish & Cloud
+## Phase 6 — Storage & Seasonal Systems
 
-- [ ] Firebase cloud save enablement, visual quality pass, audio
+- [ ] Storage system: chests, refrigerators
+- [ ] Weather system
+- [ ] Seasons system
+- [ ] Day/night expansion
+- [ ] Festivals
+- [ ] Achievements
 
-## Phase 7 — Launch
+## Phase 7 — Polish & Cloud
+
+- [ ] Firebase cloud save enablement
+- [ ] Visual quality pass (pixel art assets)
+- [ ] Audio system
+- [ ] Real device testing on Infinix X6812
+
+## Phase 8 — Launch
 
 - [ ] Beta, store readiness, performance tuning

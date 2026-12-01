@@ -47,6 +47,28 @@ builds a livable town around themselves.
 - **Game integration**: Economy coins wired to HUD, inventory button
   opens InventoryScreen, shop interaction at world coordinates.
 
+### Phase 5 (implemented)
+- **NPCs**: 6 villagers (Mara mayor, Tom farmer, Elsa gardener, Leo
+  fisher, Sam carpenter, Luna resident) with daily schedules, home
+  locations, dialogue lines, and gift preferences.
+- **Dialogue**: Conversation system with context-sensitive lines
+  (greeting, farewell), line rotation, gift preference lookup.
+- **Friendship**: Points-based friendship (0-5 levels), gains from
+  talking and gifting, persisted in save data.
+- **Gifts**: Villagers have liked/disliked items; giving gifts changes
+  friendship points accordingly.
+- **Animals**: 5 animal types — chicken, cow, sheep (farm animals with
+  products), dog and cat (pets with follow behavior). Each has care
+  states (hungry, fed), production states (none, product ready), and
+  wander behavior.
+- **Animal care**: Feed animals to reset hunger, collect products
+  (eggs, milk, wool) when ready, toggle pet follow mode.
+- **Town environment**: General store, villager houses (one per NPC),
+  notice board, park benches, community garden, town paths connecting
+  to farm.
+- **Persistence**: NPC friendships and animal states saved/restored via
+  PlayerSave.
+
 ## 5. Controls
 
 - **Virtual joystick** (left side): Touch and drag for movement in all directions.

@@ -16,6 +16,8 @@ class PlayerSave {
     this.experience = 0,
     this.inventory = const <String, int>{},
     this.farmPlots = const <Map<String, dynamic>>[],
+    this.npcFriendships = const <Map<String, dynamic>>[],
+    this.animalStates = const <Map<String, dynamic>>[],
   });
 
   /// Current schema version implemented by this build.
@@ -45,6 +47,12 @@ class PlayerSave {
   /// Farm plot states serialized as JSON list.
   final List<Map<String, dynamic>> farmPlots;
 
+  /// NPC friendship states serialized as JSON list.
+  final List<Map<String, dynamic>> npcFriendships;
+
+  /// Animal states serialized as JSON list.
+  final List<Map<String, dynamic>> animalStates;
+
   /// Creates a fresh save for a newly created player.
   factory PlayerSave.initial(String playerId) {
     return PlayerSave(playerId: playerId);
@@ -72,6 +80,8 @@ class PlayerSave {
       experience: _readInt(json, 'experience') ?? 0,
       inventory: _readStringIntMap(json, 'inventory'),
       farmPlots: _readPlotList(json, 'farmPlots'),
+      npcFriendships: _readPlotList(json, 'npcFriendships'),
+      animalStates: _readPlotList(json, 'animalStates'),
     );
   }
 
@@ -86,6 +96,8 @@ class PlayerSave {
       'experience': experience,
       'inventory': inventory,
       'farmPlots': farmPlots,
+      'npcFriendships': npcFriendships,
+      'animalStates': animalStates,
     };
   }
 
@@ -99,6 +111,8 @@ class PlayerSave {
     int? experience,
     Map<String, int>? inventory,
     List<Map<String, dynamic>>? farmPlots,
+    List<Map<String, dynamic>>? npcFriendships,
+    List<Map<String, dynamic>>? animalStates,
   }) {
     return PlayerSave(
       schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -109,6 +123,8 @@ class PlayerSave {
       experience: experience ?? this.experience,
       inventory: inventory ?? this.inventory,
       farmPlots: farmPlots ?? this.farmPlots,
+      npcFriendships: npcFriendships ?? this.npcFriendships,
+      animalStates: animalStates ?? this.animalStates,
     );
   }
 
@@ -121,8 +137,15 @@ class PlayerSave {
       other.experience == experience;
 
   @override
-  int get hashCode =>
-      Object.hash(schemaVersion, playerId, coins, experience, farmPlots);
+  int get hashCode => Object.hash(
+    schemaVersion,
+    playerId,
+    coins,
+    experience,
+    farmPlots,
+    npcFriendships,
+    animalStates,
+  );
 
   static int? _readInt(Map<String, dynamic> json, String key) {
     final dynamic value = json[key];

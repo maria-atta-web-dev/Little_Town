@@ -2,12 +2,14 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
+import '../../features/animals/animals.dart';
 import '../../features/economy/economy.dart';
 import '../../features/economy/selling.dart';
 import '../../features/farming/crop_definitions.dart';
 import '../../features/farming/farming.dart';
 import '../../features/farming/farming_system.dart';
 import '../../features/inventory/inventory.dart';
+import '../../features/npc/npc.dart';
 import '../../features/player/player.dart';
 import '../../features/shop/shop.dart';
 import '../camera/camera_controller.dart';
@@ -21,6 +23,14 @@ import '../systems/game_time_system.dart';
 /// Gameplay entities are added here and updated each frame.
 class GameWorld extends World {
   GameWorld({GameTime? time}) : _time = time ?? const GameTime() {
+    _npcFeature = NpcFeatureImpl(
+      registry: createDefaultNPCRegistry(),
+      timeProvider: () => _time.secondsOfDay,
+    );
+    _dialogueSystem = DialogueSystem(npcFeature: _npcFeature);
+    _animalsFeature = AnimalsFeatureImpl(
+      registry: createDefaultAnimalRegistry(),
+    );
     add(WorldRenderer(timeProvider: () => _time));
     add(_environmentManager);
     add(_farmPlotGrid);
@@ -42,6 +52,11 @@ class GameWorld extends World {
   final SeedRegistry _seedRegistry = SeedRegistry();
   final ItemRegistry _itemRegistry = createDefaultItemRegistry();
   final EconomyFeatureImpl _economy = EconomyFeatureImpl(initialCoins: 100);
+  final NPCRegistry _npcRegistry = createDefaultNPCRegistry();
+  late final NpcFeatureImpl _npcFeature;
+  late final DialogueSystem _dialogueSystem;
+  final AnimalRegistry _animalRegistry = createDefaultAnimalRegistry();
+  late final AnimalsFeatureImpl _animalsFeature;
   ShopFeatureImpl? _shop;
   SellingFeatureImpl? _selling;
   FarmingSystem? _farmingSystem;
@@ -65,6 +80,16 @@ class GameWorld extends World {
   ItemRegistry get itemRegistry => _itemRegistry;
 
   EconomyFeatureImpl get economy => _economy;
+
+  NPCRegistry get npcRegistry => _npcRegistry;
+
+  NpcFeatureImpl get npcFeature => _npcFeature;
+
+  DialogueSystem get dialogueSystem => _dialogueSystem;
+
+  AnimalRegistry get animalRegistry => _animalRegistry;
+
+  AnimalsFeatureImpl get animalsFeature => _animalsFeature;
 
   SellingFeatureImpl get selling {
     _selling ??= SellingFeatureImpl(
@@ -158,6 +183,21 @@ class GameWorld extends World {
     _playerFeature.movementController.position.setValues(300, 400);
 
     _cameraController.follow(_playerFeature.playerComponent);
+
+    // Initialize town environment
+    _environmentManager.initializeTown();
+
+    // Spawn NPCs and add their components to the world
+    _npcFeature.spawnAll();
+    for (final comp in _npcFeature.components) {
+      add(comp);
+    }
+
+    // Spawn default animals and add their components to the world
+    _animalsFeature.spawnDefaultAnimals();
+    for (final comp in _animalsFeature.components) {
+      add(comp);
+    }
   }
 
   @override
@@ -166,5 +206,13 @@ class GameWorld extends World {
     _environmentManager.updateAnimation(dt);
     _cameraController.update(dt);
     farmingSystem.advanceGrowth(dt);
+
+    // Update NPC schedules based on game time
+    final secondsOfDay = _time.secondsOfDay;
+    _npcFeature.updateSchedules(secondsOfDay);
+
+    // Update animal care and wandering
+    _animalsFeature.updateCare(dt);
+    _animalsFeature.updateWandering(dt);
   }
 }
