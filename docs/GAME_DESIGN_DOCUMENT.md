@@ -26,16 +26,25 @@ builds a livable town around themselves.
 - **Environment**: Explore a starting farm with farmhouse, barn, fields, pond, and paths.
 - **Day/night**: Sky lighting transitions from dawn to day to evening to night.
 
-### Phase 2+ (planned)
-- **Farming**: till → plant → water → grow → harvest → sell/craft.
+### Phase 3 (implemented)
+- **Farming loop**: Till soil → Plant seeds → Water crops → Watch growth → Harvest → Add to inventory
+- **Tools**: Hoe, Watering Can, Seeds, Harvest — each with distinct functionality
+- **Crops**: Turnip, Carrot, Tomato, Potato, Strawberry — each with unique growth time, sell price, visual stages
+- **Inventory**: Item quantities, stack limits, seed/harvest item types
+- **Persistence**: Farm plot states and inventory saved/restored across sessions
+
+### Phase 4+ (planned)
+- **Economy**: Sell harvested crops for coins, buy seeds and upgrades
 - **Animal care**: feed, clean, breed, pet.
 - **Village life**: NPCs with routines and friendship arcs.
-- **Economy**: local currency, shops, trade, seasonal market.
+- **Shops**: seed shop, general store with buying/selling.
 
 ## 5. Controls
 
 - **Virtual joystick** (left side): Touch and drag for movement in all directions.
 - **Diagonal movement**: Normalized so speed doesn't increase diagonally.
+- **Tool selection**: Hoe, Water, Seeds, Harvest buttons on HUD.
+- **Seed selection**: When Seeds tool is active, specific seed type is chosen.
 - **Interaction**: Approach objects within range; interact button on HUD.
 - **Buttons**: Interact, Inventory (planned), Settings, Pause.
 

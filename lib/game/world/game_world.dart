@@ -1,9 +1,15 @@
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
+import 'package:vector_math/vector_math.dart';
 
+import '../../features/farming/crop_definitions.dart';
 import '../../features/farming/environment.dart';
 import '../../features/farming/farm_plot.dart';
+import '../../features/farming/farming.dart';
+import '../../features/farming/farming_system.dart';
+import '../../features/inventory/inventory.dart';
+import '../../features/inventory/inventory_impl.dart';
 import '../../features/player/player.dart';
 import '../camera/camera_controller.dart';
 import '../rendering/world_renderer.dart';
@@ -11,8 +17,9 @@ import '../systems/game_time_system.dart';
 
 /// Root world container of the game scene.
 ///
-/// Phase 2 owns the player character, farm environment, camera, and time
-/// system. Gameplay entities are added here and updated each frame.
+/// Phase 3 owns the player character, farm environment, camera, time system,
+/// inventory, crop registry, and farming system. Gameplay entities are added
+/// here and updated each frame.
 class GameWorld extends World {
   GameWorld({GameTime? time}) : _time = time ?? const GameTime() {
     add(WorldRenderer(timeProvider: () => _time));
@@ -31,6 +38,10 @@ class GameWorld extends World {
     spacing: 8.0,
   );
   final PlayerFeatureImpl _playerFeature = PlayerFeatureImpl();
+  final InventoryFeatureImpl _inventory = InventoryFeatureImpl();
+  final CropRegistry _cropRegistry = createDefaultCropRegistry();
+  final SeedRegistry _seedRegistry = SeedRegistry();
+  FarmingSystem? _farmingSystem;
 
   GameTime get gameTime => _time;
 
@@ -42,12 +53,60 @@ class GameWorld extends World {
 
   FarmPlotGrid get farmPlotGrid => _farmPlotGrid;
 
-  /// Initializes the world content: camera, environment, farm plots, player.
+  InventoryFeatureImpl get inventory => _inventory;
+
+  CropRegistry get cropRegistry => _cropRegistry;
+
+  SeedRegistry get seedRegistry => _seedRegistry;
+
+  FarmingSystem get farmingSystem {
+    _farmingSystem ??= FarmingSystem(
+      grid: _farmPlotGrid,
+      inventory: _inventory,
+      cropRegistry: _cropRegistry,
+      seedRegistry: _seedRegistry,
+    );
+    return _farmingSystem!;
+  }
+
+  /// Initializes the world content: camera, environment, farm plots, player,
+  /// inventory, and farming system.
   void initialize() {
+    // Register seed items
+    _seedRegistry.register(
+      const SeedItem(id: 'seed_turnip', name: 'Turnip Seeds', cropId: 'turnip'),
+    );
+    _seedRegistry.register(
+      const SeedItem(id: 'seed_carrot', name: 'Carrot Seeds', cropId: 'carrot'),
+    );
+    _seedRegistry.register(
+      const SeedItem(id: 'seed_tomato', name: 'Tomato Seeds', cropId: 'tomato'),
+    );
+    _seedRegistry.register(
+      const SeedItem(id: 'seed_potato', name: 'Potato Seeds', cropId: 'potato'),
+    );
+    _seedRegistry.register(
+      const SeedItem(
+        id: 'seed_strawberry',
+        name: 'Strawberry Seeds',
+        cropId: 'strawberry',
+      ),
+    );
+
+    // Give starting seeds
+    _inventory.add('seed_turnip', 5);
+    _inventory.add('seed_carrot', 5);
+    _inventory.add('seed_tomato', 3);
+    _inventory.add('seed_potato', 3);
+    _inventory.add('seed_strawberry', 2);
+
     _cameraController.setWorldBounds(const ui.Rect.fromLTWH(0, 0, 900, 700));
     _environmentManager.initializeStartingFarm();
 
     _farmPlotGrid.createGrid(const ui.Offset(60, 480));
+
+    // Initialize farming system
+    farmingSystem;
 
     // Register plot solids with the movement controller
     final solids = <ui.Rect>[];
@@ -73,5 +132,6 @@ class GameWorld extends World {
     super.update(dt);
     _environmentManager.updateAnimation(dt);
     _cameraController.update(dt);
+    farmingSystem.advanceGrowth(dt);
   }
 }

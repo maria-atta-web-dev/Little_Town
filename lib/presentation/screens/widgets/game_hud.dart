@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../features/farming/farming_system.dart';
+import '../../../features/inventory/item.dart';
 import '../../../features/player/player_model.dart';
 import 'virtual_joystick.dart';
 import 'action_buttons.dart';
@@ -21,6 +23,13 @@ class GameHUD extends StatelessWidget {
     required this.onInventory,
     required this.onSettings,
     required this.onPause,
+    required this.onSelectHoe,
+    required this.onSelectWateringCan,
+    required this.onSelectHarvest,
+    required this.onSelectSeed,
+    required this.selectedTool,
+    required this.seedQuantities,
+    required this.feedbackMessage,
   });
 
   /// Current coin balance.
@@ -42,6 +51,27 @@ class GameHUD extends StatelessWidget {
   final VoidCallback onInventory;
   final VoidCallback onSettings;
   final VoidCallback onPause;
+
+  /// Select the hoe tool.
+  final VoidCallback onSelectHoe;
+
+  /// Select the watering can tool.
+  final VoidCallback onSelectWateringCan;
+
+  /// Select the harvest tool.
+  final VoidCallback onSelectHarvest;
+
+  /// Select seeds for planting ([seedItemId]).
+  final ValueChanged<String> onSelectSeed;
+
+  /// Currently selected tool.
+  final SelectedTool selectedTool;
+
+  /// Seed item id -> quantity map.
+  final Map<String, int> seedQuantities;
+
+  /// Current feedback message to display.
+  final String feedbackMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -85,18 +115,170 @@ class GameHUD extends StatelessWidget {
   Widget _buildBottomBar(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          VirtualJoystick(onDirectionChanged: onDirectionChanged),
-          const Spacer(),
-          ActionButtons(
-            onInteract: onInteract,
-            onInventory: onInventory,
-            onSettings: onSettings,
-            onPause: onPause,
+          _buildFeedbackBar(),
+          const SizedBox(height: 8),
+          _buildToolBar(),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              VirtualJoystick(onDirectionChanged: onDirectionChanged),
+              const Spacer(),
+              ActionButtons(
+                onInteract: onInteract,
+                onInventory: onInventory,
+                onSettings: onSettings,
+                onPause: onPause,
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildFeedbackBar() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+      ),
+      child: Text(
+        feedbackMessage.isNotEmpty ? feedbackMessage : 'Ready',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolBar() {
+    final hasSeeds =
+        selectedTool.type == ToolType.seeds && selectedTool.seedItemId != null;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildToolButton(
+              icon: Icons.create,
+              label: 'Hoe',
+              selected: selectedTool.type == ToolType.hoe,
+              onPressed: onSelectHoe,
+            ),
+            const SizedBox(width: 6),
+            _buildToolButton(
+              icon: Icons.water_drop,
+              label: 'Water',
+              selected: selectedTool.type == ToolType.wateringCan,
+              onPressed: onSelectWateringCan,
+            ),
+            const SizedBox(width: 6),
+            _buildToolButton(
+              icon: Icons.grass,
+              label: 'Seeds',
+              selected: selectedTool.type == ToolType.seeds,
+              onPressed: _onSeedsPressed,
+            ),
+            const SizedBox(width: 6),
+            _buildToolButton(
+              icon: Icons.agriculture,
+              label: 'Harvest',
+              selected: selectedTool.type == ToolType.harvest,
+              onPressed: onSelectHarvest,
+            ),
+          ],
+        ),
+        if (hasSeeds) _buildSeedSelector(),
+      ],
+    );
+  }
+
+  void _onSeedsPressed() {
+    if (selectedTool.type == ToolType.seeds &&
+        selectedTool.seedItemId != null) {
+      onSelectSeed(selectedTool.seedItemId!);
+    }
+  }
+
+  Widget _buildSeedSelector() {
+    final seedId = selectedTool.seedItemId ?? '';
+    final quantity = seedQuantities[seedId] ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.grass, color: Colors.green, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              'Seeds: $quantity',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolButton({
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onPressed,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: selected
+                ? Colors.green.withValues(alpha: 0.8)
+                : Colors.black.withValues(alpha: 0.4),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.5),
+              width: 2,
+            ),
+          ),
+          child: IconButton(
+            icon: Icon(icon, color: Colors.white, size: 20),
+            onPressed: onPressed,
+            tooltip: label,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.green : Colors.white,
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 

@@ -7,6 +7,9 @@ enum PlayerAnimationState {
 
   /// Character is walking.
   walking,
+
+  /// Character is using a tool (hoe, watering can, harvesting).
+  toolUse,
 }
 
 /// Cardinal facing directions for the player character.

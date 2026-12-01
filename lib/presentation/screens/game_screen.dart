@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flame/game.dart';
+import 'package:vector_math/vector_math.dart';
 
 import 'package:my_little_town/game/my_little_town_game.dart';
 import 'package:my_little_town/game/world/game_world.dart';
 import 'package:my_little_town/features/player/player_model.dart';
+import 'package:my_little_town/features/farming/farming_system.dart';
+import 'package:my_little_town/features/farming/crop_definitions.dart';
+import 'package:my_little_town/features/inventory/item.dart';
+import 'package:my_little_town/features/inventory/inventory.dart';
 
 import 'widgets/game_hud.dart';
 
-/// Phase 2 game screen hosting the Flame game with an overlaid HUD.
+/// Phase 3 game screen hosting the Flame game with farming HUD.
 ///
-/// The Flame game renders the world and player. Flutter widgets on top
-/// provide touch controls (joystick) and HUD information (currency, time,
-/// energy, action buttons). Input from the HUD is routed to the game world's
-/// player movement controller.
+/// The Flame game renders the world, player, and farm plots. Flutter widgets
+/// on top provide touch controls (joystick), tool selection, seed selection,
+/// and feedback messages. Input from the HUD is routed to the game world's
+/// farming system and player movement controller.
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
 
@@ -25,14 +30,46 @@ class _GameScreenState extends State<GameScreen> {
 
   int _coins = 0;
   int _energy = 100;
+  String _feedbackMessage = 'Welcome to your farm!';
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  GameWorld get _world => _game.world as GameWorld;
+
+  FarmingSystem get _farming => _world.farmingSystem;
+
+  InventoryFeature get _inventory => _world.inventory;
+
+  CropRegistry get _cropRegistry => _world.cropRegistry;
+
+  String _formatTimeOfDay(int secondsOfDay) {
+    final hours = (secondsOfDay ~/ 3600) % 24;
+    final minutes = (secondsOfDay ~/ 60) % 60;
+    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}';
+  }
+
+  Map<String, int> _getSeedQuantities() {
+    final result = <String, int>{};
+    for (final seed in _world.seedRegistry.allSeeds) {
+      result[seed.id] = _inventory.quantityOf(seed.id);
+    }
+    return result;
+  }
 
   void _onDirectionChanged(MovementInput input) {
-    final world = _game.world as GameWorld;
-    world.playerFeature.applyInput(input, 1 / 60);
+    _world.playerFeature.applyInput(input, 1 / 60);
   }
 
   void _onInteract() {
-    // Interaction handled in a later phase.
+    final worldPos = _world.playerFeature.movementController.position;
+    final result = _farming.harvestAt(worldPos);
+    _setFeedback(_farming.messageFor(result));
+    if (result == FarmingActionResult.success) {
+      _world.playerFeature.useTool();
+    }
   }
 
   void _onInventory() {
@@ -71,16 +108,38 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  String _formatTimeOfDay(int secondsOfDay) {
-    final hours = (secondsOfDay ~/ 3600) % 24;
-    final minutes = (secondsOfDay ~/ 60) % 60;
-    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}';
+  void _onSelectHoe() {
+    _farming.selectTool(ToolType.hoe);
+    _setFeedback('Hoe selected. Till soil to prepare for planting.');
+  }
+
+  void _onSelectWateringCan() {
+    _farming.selectTool(ToolType.wateringCan);
+    _setFeedback('Watering can selected. Water planted crops.');
+  }
+
+  void _onSelectHarvest() {
+    _farming.selectTool(ToolType.harvest);
+    _setFeedback('Harvest tool selected. Harvest mature crops.');
+  }
+
+  void _onSelectSeed(String seedItemId) {
+    _farming.selectSeed(seedItemId);
+    final seed = _world.seedRegistry.seedById(seedItemId);
+    _setFeedback('${seed?.name ?? 'Seeds'} selected. Plant on tilled soil.');
+  }
+
+  void _setFeedback(String message) {
+    setState(() {
+      _feedbackMessage = message;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final world = _game.world as GameWorld;
+    final world = _world;
     final timeOfDay = _formatTimeOfDay(world.gameTime.secondsOfDay);
+    final seedQuantities = _getSeedQuantities();
 
     return Stack(
       children: [
@@ -95,6 +154,13 @@ class _GameScreenState extends State<GameScreen> {
           onInventory: _onInventory,
           onSettings: _onSettings,
           onPause: _onPause,
+          onSelectHoe: _onSelectHoe,
+          onSelectWateringCan: _onSelectWateringCan,
+          onSelectHarvest: _onSelectHarvest,
+          onSelectSeed: _onSelectSeed,
+          selectedTool: _farming.selectedTool,
+          seedQuantities: seedQuantities,
+          feedbackMessage: _feedbackMessage,
         ),
       ],
     );

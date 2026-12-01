@@ -2,26 +2,22 @@
 
 ## Current version
 
-- Phase: 2 — Visual World & Animated Player (COMPLETE).
+- Phase: 3 — Complete Farming System (COMPLETE).
 - Project version: `1.0.0+1`.
 
 ## Completed
 
 ### Phase 1 — Foundation
 - Flutter project scaffold (Android).
-- Flame dependency added with minimal game (`MyLittleTownGame`, `GameWorld`,
-  `WorldRenderer`, time system, default camera).
+- Flame dependency added with minimal game.
 - Modular architecture folders in place.
-- Versioned player save model (`PlayerSave`, schema version 1).
-- Local save repository (Hive) with load/save/delete/loadOrCreate.
-- Cloud save repository interface + Firebase backed implementation prepared.
-- Save synchronizer interface + no-op default.
-- Error handling (AppException hierarchy, AppErrorHandler), logger, result type,
-  service locator.
+- Versioned player save model + Hive repository.
+- Firebase integration points prepared.
+- Error handling, logging, theme, navigation.
 - App shell: MaterialApp, theme, routes, splash/start menu/game screens.
 - Asset path registry.
-- Docs: design, architecture, visual style, asset pipeline, firebase, save
-  design, performance, testing, decisions, roadmap, status.
+- Docs: design, architecture, visual style, asset pipeline, firebase,
+  save design, performance, testing, decisions, roadmap, status.
 
 ### Phase 2 — Visual World & Animated Player
 - Player character: procedural pixel-art farmer, idle/walk animation,
@@ -31,12 +27,24 @@
 - Camera: smooth follow with interpolation, world bounds clamping.
 - Farm environment: farmhouse, barn, trees, bushes, flowers, grass,
   dirt paths, wooden bridge, animated pond.
-- Farm plots: 6x4 grid, till/plant/grow/harvest states, crop growth stages.
-- Day/night foundation: sky color transitions (dawn/day/evening/night).
-- HUD: currency, day/time, energy, joystick, interact/settings/pause buttons
-  (inventory marked as planned).
-- Interactive objects: interaction range detection system.
-- Tests: 36 passing (player movement, collision, farming, save, etc.).
+- Farm plots with till/plant/grow/harvest states and crop growth stages.
+- Day/night lighting foundation with smooth transitions.
+- HUD: currency, day/time, energy, joystick, action buttons.
+- Interactive object system with interaction range detection.
+
+### Phase 3 — Complete Farming System
+- Inventory system: Item model, InventoryFeatureImpl, SeedRegistry,
+  HarvestRegistry, ToolRegistry.
+- 5 crop types: Turnip, Carrot, Tomato, Potato, Strawberry.
+- Farm plots: watering state, unique IDs, JSON serialization,
+  growth affected by watering (1.5x speed).
+- Farming tools: Hoe, Watering Can, Seeds, Harvest.
+- FarmingSystem: action validation, feedback messages.
+- Player tool-use animation with tool swing in 4 directions.
+- HUD: tool selector buttons, seed quantity display, feedback bar.
+- Persistence: farm plot states saved/restored via PlayerSave.
+- Starting seeds provided to player.
+- Tests: 44 passing.
 - `flutter analyze`: clean.
 - `flutter build apk --debug`: succeeded (172.1 MB).
 
@@ -46,8 +54,8 @@
 
 ## Pending
 
-- Phase 3: Village & Economy (NPCs, shops, economy, storage).
+- Phase 4: Village & Economy (selling system, shops, NPCs, storage).
 
 ## Next milestone
 
-- Phase 3: Village & Economy.
+- Phase 4: Village & Economy.

@@ -26,22 +26,34 @@
 - [x] 36 tests passing, analyze clean, debug APK built
 - [x] Phase 2 visual world report
 
-## Phase 3 — Village & Economy
+## Phase 3 — Complete Farming System (complete)
 
+- [x] Inventory system: Item model, InventoryFeatureImpl, registries
+- [x] 5 crop types: Turnip, Carrot, Tomato, Potato, Strawberry
+- [x] Farm plots: watering state, unique IDs, JSON serialization
+- [x] Farming tools: Hoe, Watering Can, Seeds, Harvest
+- [x] FarmingSystem: action validation, feedback messages
+- [x] Player tool-use animation
+- [x] Farming HUD: tool selector, seed quantities, feedback
+- [x] Persistence: farm plot states saved/restored
+- [x] 44 tests passing, analyze clean, debug APK built
+- [x] Phase 3 farming system report
+
+## Phase 4 — Village & Economy
+
+- [ ] Selling system: harvest → inventory → sell → coins
+- [ ] Shops: seed shop, general store with buying/selling
 - [ ] NPCs with daily routines and dialogue
-- [ ] Shops (seed shop, general store) with buying/selling
-- [ ] Economy (coins, prices, purchase confirmation)
 - [ ] Storage system
-- [ ] Connect farming → harvest → inventory → sell → currency loop
 
-## Phase 4 — Life Systems
+## Phase 5 — Life Systems
 
 - [ ] Weather, seasons, day/night expansion, festivals, achievements
 
-## Phase 5 — Polish & Cloud
+## Phase 6 — Polish & Cloud
 
 - [ ] Firebase cloud save enablement, visual quality pass, audio
 
-## Phase 6 — Launch
+## Phase 7 — Launch
 
 - [ ] Beta, store readiness, performance tuning

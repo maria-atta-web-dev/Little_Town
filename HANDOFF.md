@@ -2,12 +2,12 @@
 
 Latest project status, completed features, current problems, next tasks, and exact continuation instructions for the next agent.
 
-## 1. Current status (as of Phase 2 completion)
+## 1. Current status (as of Phase 3 completion)
 
-- Phase: 2 — Visual World & Animated Player (COMPLETE)
+- Phase: 3 — Complete Farming System (COMPLETE)
 - Project version: `1.0.0+1`
 - Root: `D:\Little_Town`
-- Git: initialized, branch `master`, latest commit `b9071dd` (Phase 1 finalized) + Phase 2 commit pending
+- Git: initialized, branch `master`, latest commit pending
 - Flutter: 3.47.9 (stable), Dart 3.13.7 at `D:\flutter`
 - Java: OpenJDK 17.0.20 (Temurin)
 - Android SDK: `D:\Android\Sdk` (platforms 34/35/36, build-tools 36.0.0)
@@ -30,15 +30,27 @@ Latest project status, completed features, current problems, next tasks, and exa
 - 24 tests passing, analyze clean, debug APK built
 
 ### Phase 2 — Visual World & Animated Player (complete)
-- **Player character**: Procedurally drawn pixel-style farmer with idle/walk animations, 4 cardinal directions (down/up/left/right), tool-holding pose, bobbing idle animation
-- **Player movement**: Touch virtual joystick, diagonal movement normalization (no speed increase), AABB collision with solid objects, world boundary clamping, interaction range detection
-- **Camera system**: Smooth follow with linear interpolation, world bounds clamping, no jitter
-- **Farm environment**: Farmhouse, barn, trees, bushes, flowers, grass patches, dirt paths, wooden bridge, pond with animated water
-- **Farm plots**: 6x4 grid of cultivable plots with till/plant/grow/harvest states, crop growth stages, procedural crop rendering
-- **Day/night foundation**: Time-of-day sky color transitions (dawn, day, evening, night), ground layer
-- **HUD**: Currency, day/time, energy display; virtual joystick; interact/inventory/settings/pause buttons (inventory marked as planned)
-- **Interactive objects**: Interaction range detection with feedback preparation for farmhouse, mailbox, plots, storage, well
-- **Tests**: 36 tests passing (player movement, collision, bounds, farming, save model, etc.)
+- Player character: procedural pixel-art farmer with idle/walk animations, 4 directions
+- Touch virtual joystick movement with diagonal normalization
+- Collision with solid objects and world boundaries
+- Camera follow with smooth interpolation and bounds clamping
+- Farm environment: farmhouse, barn, trees, bushes, flowers, grass, paths, bridge, pond
+- Farm plots with till/plant/grow/harvest states and crop growth stages
+- Day/night lighting foundation with smooth transitions
+- HUD: currency, day/time, energy, joystick, action buttons
+- Interactive object system with interaction range detection
+
+### Phase 3 — Complete Farming System (complete)
+- **Inventory system**: Item model with stack limits, categories, icon colors; InventoryFeatureImpl with add/remove/has/quantityOf; SeedRegistry, HarvestRegistry, ToolRegistry
+- **5 crop types**: Turnip, Carrot, Tomato, Potato, Strawberry — each with unique ID, seed item ID, harvest item ID, growth stages, grow time, sell price, stage colors
+- **Farm plots**: Extended with watering state (planted → plantedWatered → ready), unique plot IDs, JSON serialization/deserialization, growth affected by watering (1.5x speed when watered)
+- **Farming tools**: Hoe (till soil), Watering Can (water crops), Seeds (plant, consumes from inventory), Harvest (collect mature crops, adds to inventory)
+- **FarmingSystem**: Connects plots, tools, inventory, crop registry; validates actions (not in range, not tilled, no seeds, wrong tool, not ready, already watered); provides feedback messages
+- **Player animation**: Tool-use animation with tool swing in 4 directions
+- **HUD**: Tool selector buttons (Hoe, Water, Seeds, Harvest), seed quantity display, feedback message bar
+- **Persistence**: PlayerSave extended with `farmPlots` field; plot states saved and restored; schema versioning
+- **Starting seeds**: Player begins with turnip, carrot, tomato, potato, strawberry seeds
+- **Tests**: 44 tests passing (player movement, collision, bounds, farming plot states, watering, growth, harvest, serialization, save model, etc.)
 - `flutter analyze`: clean (no errors/warnings)
 - `flutter build apk --debug`: succeeded
 
@@ -51,17 +63,18 @@ Latest project status, completed features, current problems, next tasks, and exa
 - No real device testing performed (Infinix X6812 not connected); emulator/device testing pending
 - D drive free space ~6.7 GB — large builds may run out of space
 - Procedural artwork used instead of external art assets — suitable for prototype, replace with pixel art in later phase
-- Inventory, settings, and pause buttons are marked as planned/disabled (features not yet implemented)
+- Currency display exists but is not yet connected to actual gameplay economy (no selling implemented)
+- Inventory button on HUD is still a placeholder (no inventory screen yet)
 
-## 4. Next tasks (Phase 3 — Village & Economy)
+## 4. Next tasks (Phase 3 continued → Phase 4)
 
-Per `docs/MASTER_ROADMAP.md` Phase 3:
+Per `docs/MASTER_ROADMAP.md`:
 
-1. NPCs with daily routines and dialogue
-2. Shops (seed shop, general store) with buying/selling
-3. Economy (coins, prices, purchase confirmation)
-4. Storage system
-5. Connect farming → harvest → inventory → sell → currency loop
+1. Connect farming → harvest → inventory → sell → currency loop (selling system)
+2. NPCs with daily routines and dialogue
+3. Shops (seed shop, general store) with buying/selling
+4. Economy (coins, prices, purchase confirmation)
+5. Storage system
 
 Implementation approach: build one testable subsystem at a time; add tests; keep analyze clean; commit after each stable milestone.
 
@@ -80,12 +93,12 @@ D:\flutter\bin\flutter.bat build apk --debug
 1. Open `D:\Little_Town` in your editor/terminal.
 2. Confirm git is on `master` and working tree is clean: `git status`
 3. Read `docs/PROJECT_STATUS.md`, `docs/MASTER_ROADMAP.md`, `docs/TECHNICAL_ARCHITECTURE.md`, `docs/AGENTS.md`.
-4. Pick the next Phase 3 subsystem (e.g., NPCs or shops).
-5. Implement incrementally under `lib/features/npc/` or `lib/features/economy/` with a `<feature>.dart` contract.
+4. Pick the next subsystem (e.g., selling/economy or NPCs).
+5. Implement incrementally under `lib/features/economy/` or `lib/features/npc/` with a `<feature>.dart` contract.
 6. Add unit tests under `test/unit/` and widget tests under `test/widget/`.
 7. Run `dart format .`, `flutter analyze` (clean), `flutter test` (all pass).
 8. Update `docs/PROJECT_STATUS.md` and `docs/MASTER_ROADMAP.md` checkboxes.
-9. Create `docs/PHASE_REPORTS/PHASE_3_...` when Phase 3 completes.
+9. Create `docs/PHASE_REPORTS/PHASE_4_...` when complete.
 10. Commit with a descriptive message; never commit secrets.
 11. Report to the user: what completed, what runs, build result, what's missing, next prompt.
 
@@ -96,16 +109,16 @@ git log --oneline -5
 git status --short
 ```
 
-Latest commit: `b9071dd Phase 1 foundation report finalized` + Phase 2 changes pending commit
+Latest commit: Phase 3 complete farming system + Phase 2 changes
 
 ## 8. For the user — summary
 
-1. What was completed: Phase 2 — Beautiful 2.5D game world with animated player. The game launches, shows a starting farm with farmhouse, barn, trees, paths, pond, bridge, and crops. The player can be controlled with a touch virtual joystick, walks in 4 directions with animation, collides with solid objects, the camera follows smoothly, and the HUD shows currency, day/time, and energy. Day/night lighting transitions are implemented. 36 tests pass, analyze is clean, debug APK builds successfully.
+1. What was completed: Phase 3 — Complete Farming System. The game now has a full farming loop: walk to a plot, till with hoe, select seeds, plant, water with watering can, watch crops grow through stages, harvest when mature, and items are added to inventory. All farming data is saved and restored. 44 tests pass, analyze is clean, debug APK builds successfully.
 
 2. What you can run right now: `D:\flutter\bin\flutter.bat run` (launches the game on a connected device/emulator). The APK will be at `build\app\outputs\flutter-apk\app-debug.apk`.
 
 3. Android build: In progress / check build output.
 
-4. Still missing: NPCs, shops, economy, inventory system, watering/harvesting tools, real device testing, Firebase connection, audio, external art assets, phases 3-6.
+4. Still missing: Selling/economy loop, NPCs, shops, inventory screen, real device testing, Firebase connection, audio, external art assets.
 
-5. Next prompt/task: Begin Phase 3 — Village & Economy (NPCs, shops, economy, storage).
+5. Next prompt/task: Implement the selling/economy loop (harvest → sell → coins) and/or begin NPCs.

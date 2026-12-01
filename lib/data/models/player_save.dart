@@ -15,6 +15,7 @@ class PlayerSave {
     this.coins = 0,
     this.experience = 0,
     this.inventory = const <String, int>{},
+    this.farmPlots = const <Map<String, dynamic>>[],
   });
 
   /// Current schema version implemented by this build.
@@ -40,6 +41,9 @@ class PlayerSave {
 
   /// Simple inventory state: item id -> quantity.
   final Map<String, int> inventory;
+
+  /// Farm plot states serialized as JSON list.
+  final List<Map<String, dynamic>> farmPlots;
 
   /// Creates a fresh save for a newly created player.
   factory PlayerSave.initial(String playerId) {
@@ -67,6 +71,7 @@ class PlayerSave {
       coins: _readInt(json, 'coins') ?? 0,
       experience: _readInt(json, 'experience') ?? 0,
       inventory: _readStringIntMap(json, 'inventory'),
+      farmPlots: _readPlotList(json, 'farmPlots'),
     );
   }
 
@@ -80,6 +85,7 @@ class PlayerSave {
       'coins': coins,
       'experience': experience,
       'inventory': inventory,
+      'farmPlots': farmPlots,
     };
   }
 
@@ -92,6 +98,7 @@ class PlayerSave {
     int? coins,
     int? experience,
     Map<String, int>? inventory,
+    List<Map<String, dynamic>>? farmPlots,
   }) {
     return PlayerSave(
       schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -101,6 +108,7 @@ class PlayerSave {
       coins: coins ?? this.coins,
       experience: experience ?? this.experience,
       inventory: inventory ?? this.inventory,
+      farmPlots: farmPlots ?? this.farmPlots,
     );
   }
 
@@ -113,7 +121,8 @@ class PlayerSave {
       other.experience == experience;
 
   @override
-  int get hashCode => Object.hash(schemaVersion, playerId, coins, experience);
+  int get hashCode =>
+      Object.hash(schemaVersion, playerId, coins, experience, farmPlots);
 
   static int? _readInt(Map<String, dynamic> json, String key) {
     final dynamic value = json[key];
@@ -149,5 +158,16 @@ class PlayerSave {
       return value.map((k, v) => MapEntry('$k', v is num ? v.toInt() : 0));
     }
     return const <String, int>{};
+  }
+
+  static List<Map<String, dynamic>> _readPlotList(
+    Map<String, dynamic> json,
+    String key,
+  ) {
+    final dynamic value = json[key];
+    if (value is List) {
+      return value.whereType<Map<String, dynamic>>().toList();
+    }
+    return const <Map<String, dynamic>>[];
   }
 }

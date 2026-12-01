@@ -52,4 +52,9 @@ class PlayerFeatureImpl implements PlayerFeature {
     playerComponent.position = movementController.position;
     playerComponent.updateFromInput(input);
   }
+
+  /// Triggers the tool-use animation on the player character.
+  void useTool() {
+    playerComponent.useTool();
+  }
 }

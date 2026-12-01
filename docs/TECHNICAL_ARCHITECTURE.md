@@ -16,7 +16,7 @@ UI (presentation) -> Game (Flame) -> Systems/World
 - **core**: cross-cutting primitives (constants, exceptions, logger, result,
   service locator).
 - **game**: Flame game instance, world, renderer, camera, time system.
-- **features**: feature module boundaries (contracts) implemented in Phase 2+.
+- **features**: feature module boundaries with contracts and implementations.
 - **data**: save model, local/cloud repositories, synchronization.
 - **presentation**: screens and widgets hosting the game/UI.
 
@@ -44,14 +44,29 @@ referenced directly from gameplay.
   growth stages) + `FarmPlotGrid` (6x4 plot grid).
 - **Camera**: `DefaultCameraController` (smooth lerp follow, bounds clamping).
 - **Rendering**: `WorldRenderer` (day/night sky color transitions, ground).
-- **HUD**: Flutter widgets overlaid on `GameWidget` via `Stack` — currency,
-  day/time, energy, virtual joystick, action buttons.
-- **Input**: Virtual joystick widget outputs `MovementInput` to the game
-  world's player movement controller.
+- **HUD**: Flutter widgets overlaid on `GameWidget` via `Stack`.
 
-## 6. Future decisions
+## 6. Phase 3 implementation notes
+
+- **Inventory**: `Item` model (id, name, category, stackLimit, iconColor),
+  `InventoryFeatureImpl` (add/remove/has/quantityOf/clear/setQuantity),
+  `SeedRegistry`, `HarvestRegistry`, `ToolRegistry`.
+- **Crops**: `CropData` (id, name, seedItemId, harvestItemId, growthStages,
+  stageColors, growTimeSeconds, sellPrice, description), `CropRegistry`,
+  `createDefaultCropRegistry()` with 5 crops.
+- **Farm plots**: Extended `FarmPlotComponent` with watering state
+  (`plantedWatered`), unique `plotId`, JSON serialization/deserialization,
+  growth rate modified by watering (1.5x when watered).
+- **Farming tools**: `ToolType` enum (none, hoe, wateringCan, seeds, harvest),
+  `SelectedTool`, `FarmingSystem` connecting plots/tools/inventory/crop registry.
+- **Player**: Added `toolUse` animation state with tool swing in 4 directions.
+- **HUD**: Tool selector buttons, seed quantity display, feedback message bar.
+- **Persistence**: `PlayerSave` extended with `farmPlots` field
+  (`List<Map<String, dynamic>>`), schema versioning maintained.
+
+## 7. Future decisions
 
 - Introduce Riverpod or equivalent for state management.
 - Add Forge2D once gameplay physics are required.
 - Replace procedural artwork with pixel art assets.
-- Add Riverpod or similar for HUD state management.
+- Add selling economy (harvest → coins → buy seeds/upgrades).

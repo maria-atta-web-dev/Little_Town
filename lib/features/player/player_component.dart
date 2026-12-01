@@ -18,6 +18,7 @@ class PlayerComponent extends PositionComponent {
   PlayerDirection _direction = PlayerDirection.down;
 
   double _animationTimer = 0.0;
+  double _toolUseTimer = 0.0;
 
   /// Current animation state.
   PlayerAnimationState get state => _state;
@@ -31,6 +32,12 @@ class PlayerComponent extends PositionComponent {
     _state = input.isMoving
         ? PlayerAnimationState.walking
         : PlayerAnimationState.idle;
+  }
+
+  /// Begins the tool-use animation.
+  void useTool() {
+    _state = PlayerAnimationState.toolUse;
+    _toolUseTimer = 0.0;
   }
 
   PlayerDirection _directionFromVector(Vector2? v) {
@@ -49,15 +56,26 @@ class PlayerComponent extends PositionComponent {
   void update(double dt) {
     super.update(dt);
 
-    if (_state == PlayerAnimationState.walking) {
+    if (_state == PlayerAnimationState.toolUse) {
+      _toolUseTimer += dt;
+      if (_toolUseTimer >= _config.animationSpeed * 2) {
+        _state = PlayerAnimationState.idle;
+        _toolUseTimer = 0.0;
+      }
+    } else if (_state == PlayerAnimationState.walking) {
       _animationTimer += dt;
     } else {
       _animationTimer = 0.0;
+      _toolUseTimer = 0.0;
     }
   }
 
   int get _walkFrame {
     return (_animationTimer / _config.animationSpeed).floor() % 4;
+  }
+
+  int get _toolUseFrame {
+    return (_toolUseTimer / (_config.animationSpeed * 2)).floor() % 3;
   }
 
   @override
@@ -74,6 +92,8 @@ class PlayerComponent extends PositionComponent {
         _drawIdle(canvas, paint, size, cx, cy);
       case PlayerAnimationState.walking:
         _drawWalking(canvas, paint, size, cx, cy);
+      case PlayerAnimationState.toolUse:
+        _drawToolUse(canvas, paint, size, cx, cy);
     }
   }
 
@@ -105,6 +125,106 @@ class PlayerComponent extends PositionComponent {
     _drawBody(canvas, paint, size, cx, cy);
     _drawArms(canvas, paint, size, cx, cy, offset: armOffset);
     _drawLegs(canvas, paint, size, cx, cy, offset: legOffset, frame: frame);
+  }
+
+  void _drawToolUse(
+    ui.Canvas canvas,
+    ui.Paint paint,
+    double size,
+    double cx,
+    double cy,
+  ) {
+    final frame = _toolUseFrame;
+    final swingOffset = frame == 0
+        ? 0.0
+        : (frame == 1 ? size * 1.5 : size * 0.75);
+
+    _drawHead(canvas, paint, size, cx, cy - size);
+    _drawBody(canvas, paint, size, cx, cy);
+
+    paint.color = const ui.Color(0xFFEAC6A6);
+    final toolLength = size * 2.5;
+    final toolWidth = size * 0.7;
+
+    switch (_direction) {
+      case PlayerDirection.down:
+        canvas.drawRect(
+          ui.Rect.fromLTWH(cx - toolWidth / 2, cy, toolWidth, toolLength),
+          paint,
+        );
+        paint.color = const ui.Color(0xFF7A5C4A);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx - toolWidth / 2,
+            cy + toolLength - size,
+            toolWidth,
+            size,
+          ),
+          paint,
+        );
+      case PlayerDirection.up:
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx - toolWidth / 2,
+            cy - toolLength,
+            toolWidth,
+            toolLength,
+          ),
+          paint,
+        );
+        paint.color = const ui.Color(0xFF7A5C4A);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx - toolWidth / 2,
+            cy - toolLength,
+            toolWidth,
+            size,
+          ),
+          paint,
+        );
+      case PlayerDirection.left:
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx - toolLength,
+            cy - toolWidth / 2,
+            toolLength,
+            toolWidth,
+          ),
+          paint,
+        );
+        paint.color = const ui.Color(0xFF7A5C4A);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx - toolLength,
+            cy - toolWidth / 2,
+            size,
+            toolWidth,
+          ),
+          paint,
+        );
+      case PlayerDirection.right:
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx + size,
+            cy - toolWidth / 2,
+            toolLength,
+            toolWidth,
+          ),
+          paint,
+        );
+        paint.color = const ui.Color(0xFF7A5C4A);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            cx + size + toolLength - size,
+            cy - toolWidth / 2,
+            size,
+            toolWidth,
+          ),
+          paint,
+        );
+    }
+
+    _drawLegs(canvas, paint, size, cx, cy, frame: frame);
   }
 
   void _drawHead(
