@@ -1,25 +1,24 @@
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
-import 'package:vector_math/vector_math.dart';
 
+import '../../features/economy/economy.dart';
+import '../../features/economy/selling.dart';
 import '../../features/farming/crop_definitions.dart';
-import '../../features/farming/environment.dart';
-import '../../features/farming/farm_plot.dart';
 import '../../features/farming/farming.dart';
 import '../../features/farming/farming_system.dart';
 import '../../features/inventory/inventory.dart';
-import '../../features/inventory/inventory_impl.dart';
 import '../../features/player/player.dart';
+import '../../features/shop/shop.dart';
 import '../camera/camera_controller.dart';
 import '../rendering/world_renderer.dart';
 import '../systems/game_time_system.dart';
 
 /// Root world container of the game scene.
 ///
-/// Phase 3 owns the player character, farm environment, camera, time system,
-/// inventory, crop registry, and farming system. Gameplay entities are added
-/// here and updated each frame.
+/// Phase 4 owns the player character, farm environment, camera, time system,
+/// inventory, economy, shop, selling, crop registry, and farming system.
+/// Gameplay entities are added here and updated each frame.
 class GameWorld extends World {
   GameWorld({GameTime? time}) : _time = time ?? const GameTime() {
     add(WorldRenderer(timeProvider: () => _time));
@@ -41,6 +40,10 @@ class GameWorld extends World {
   final InventoryFeatureImpl _inventory = InventoryFeatureImpl();
   final CropRegistry _cropRegistry = createDefaultCropRegistry();
   final SeedRegistry _seedRegistry = SeedRegistry();
+  final ItemRegistry _itemRegistry = createDefaultItemRegistry();
+  final EconomyFeatureImpl _economy = EconomyFeatureImpl(initialCoins: 100);
+  ShopFeatureImpl? _shop;
+  SellingFeatureImpl? _selling;
   FarmingSystem? _farmingSystem;
 
   GameTime get gameTime => _time;
@@ -59,6 +62,28 @@ class GameWorld extends World {
 
   SeedRegistry get seedRegistry => _seedRegistry;
 
+  ItemRegistry get itemRegistry => _itemRegistry;
+
+  EconomyFeatureImpl get economy => _economy;
+
+  SellingFeatureImpl get selling {
+    _selling ??= SellingFeatureImpl(
+      economy: _economy,
+      inventory: _inventory,
+      itemRegistry: _itemRegistry,
+    );
+    return _selling!;
+  }
+
+  ShopFeatureImpl get shop {
+    _shop ??= createGeneralStore(
+      economy: _economy,
+      inventory: _inventory,
+      itemRegistry: _itemRegistry,
+    );
+    return _shop!;
+  }
+
   FarmingSystem get farmingSystem {
     _farmingSystem ??= FarmingSystem(
       grid: _farmPlotGrid,
@@ -70,7 +95,7 @@ class GameWorld extends World {
   }
 
   /// Initializes the world content: camera, environment, farm plots, player,
-  /// inventory, and farming system.
+  /// inventory, economy, shop, selling, and farming system.
   void initialize() {
     // Register seed items
     _seedRegistry.register(
@@ -93,6 +118,11 @@ class GameWorld extends World {
       ),
     );
 
+    // Register item definitions in inventory
+    for (final item in _itemRegistry.allItems) {
+      _inventory.registerItem(item);
+    }
+
     // Give starting seeds
     _inventory.add('seed_turnip', 5);
     _inventory.add('seed_carrot', 5);
@@ -107,6 +137,9 @@ class GameWorld extends World {
 
     // Initialize farming system
     farmingSystem;
+
+    // Initialize economy
+    _economy.initialize();
 
     // Register plot solids with the movement controller
     final solids = <ui.Rect>[];

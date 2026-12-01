@@ -2,7 +2,7 @@
 
 ## Current version
 
-- Phase: 3 — Complete Farming System (COMPLETE).
+- Phase: 4 — Inventory, Shopping & Economy (COMPLETE).
 - Project version: `1.0.0+1`.
 
 ## Completed
@@ -44,9 +44,37 @@
 - HUD: tool selector buttons, seed quantity display, feedback bar.
 - Persistence: farm plot states saved/restored via PlayerSave.
 - Starting seeds provided to player.
-- Tests: 44 passing.
-- `flutter analyze`: clean.
-- `flutter build apk --debug`: succeeded (172.1 MB).
+
+### Phase 4 — Inventory, Shopping & Economy (COMPLETE)
+- **Item model extended**: buyValue, sellValue, isSellable, isBuyable,
+  ItemCategory enum, isTradable getter.
+- **InventoryFeature expanded**: slot-based storage, split/merge stacks,
+  move items, registerItem, allItems, JSON serialization.
+- **InventoryFeatureImpl**: List<InventorySlot> storage with stack limits,
+  split/merge/move operations, toJson/fromJson.
+- **ItemRegistry + createDefaultItemRegistry()**: 20+ items across seeds,
+  crops, tools, materials, food, crafting, special categories.
+- **EconomyFeature + EconomyFeatureImpl**: coin balance, add/remove coins,
+  buy/sell transactions, transaction history, JSON serialization.
+- **Transaction + TransactionType**: transaction recording with timestamp.
+- **ShopFeature + ShopFeatureImpl + createGeneralStore()**: general store
+  with seed packets, tools, materials, food, crafting items; buy/sell with
+  funds/stock/inventory validation.
+- **SellingFeature + SellingFeatureImpl + createSellingFeature()**:
+  standalone selling path independent of shop UI.
+- **InventoryScreen widget**: grid slots, category filtering, item details,
+  sell all button, coin balance in app bar.
+- **ShopScreen widget**: shop listings, quantity selection, buy/sell
+  buttons, insufficient funds feedback.
+- **GameWorld**: integrated EconomyFeatureImpl, ItemRegistry,
+  SellingFeatureImpl, ShopFeatureImpl (lazy-initialized), starting seeds.
+- **GameScreen**: wired economy coins to HUD, inventory button opens
+  InventoryScreen, shop interaction near coordinates (550, 230).
+- **ActionButtons**: inventory button enabled (no longer placeholder).
+- **AppRouter**: added inventoryRoute and shopRoute constants.
+- Tests: 91 passing (44 existing + 47 new Phase 4 tests).
+- `flutter analyze`: clean (0 errors).
+- `flutter build apk --debug`: succeeded.
 
 ## In progress
 
@@ -54,8 +82,9 @@
 
 ## Pending
 
-- Phase 4: Village & Economy (selling system, shops, NPCs, storage).
+- Phase 5: Life Systems (weather, seasons, day/night expansion,
+  festivals, achievements).
 
 ## Next milestone
 
-- Phase 4: Village & Economy.
+- Phase 5: Life Systems.

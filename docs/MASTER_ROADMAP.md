@@ -39,10 +39,12 @@
 - [x] 44 tests passing, analyze clean, debug APK built
 - [x] Phase 3 farming system report
 
-## Phase 4 — Village & Economy
+## Phase 4 — Village & Economy (complete)
 
-- [ ] Selling system: harvest → inventory → sell → coins
-- [ ] Shops: seed shop, general store with buying/selling
+- [x] Selling system: harvest → inventory → sell → coins
+- [x] Shops: general store with buying/selling
+- [x] Economy: coins, buy/sell transactions, transaction history
+- [x] Inventory screen: slot-based grid, category filtering, sell all
 - [ ] NPCs with daily routines and dialogue
 - [ ] Storage system
 

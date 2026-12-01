@@ -33,7 +33,6 @@ class ActionButtons extends StatelessWidget {
           icon: Icons.inventory,
           label: 'Inventory',
           onPressed: onInventory,
-          planned: true,
         ),
         const SizedBox(width: 12),
         _buildButton(

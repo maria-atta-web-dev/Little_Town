@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
-import 'package:vector_math/vector_math.dart';
 
 /// State of a single farm plot.
 enum FarmPlotState {
@@ -282,7 +281,6 @@ class FarmPlotComponent extends PositionComponent {
 
   void _drawCrop(ui.Canvas canvas, ui.Paint paint) {
     final centerX = plotSize / 2;
-    final centerY = plotSize / 2;
 
     // Gentle sway animation based on growth stage
     final sway = (_growthStage * 0.1) % 1.0;

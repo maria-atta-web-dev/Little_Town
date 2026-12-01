@@ -1,18 +1,22 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flame/game.dart';
-import 'package:vector_math/vector_math.dart';
 
 import 'package:my_little_town/game/my_little_town_game.dart';
 import 'package:my_little_town/game/world/game_world.dart';
 import 'package:my_little_town/features/player/player_model.dart';
 import 'package:my_little_town/features/farming/farming_system.dart';
-import 'package:my_little_town/features/farming/crop_definitions.dart';
-import 'package:my_little_town/features/inventory/item.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
+import 'package:my_little_town/features/economy/economy.dart';
+import 'package:my_little_town/features/economy/selling.dart';
+import 'package:my_little_town/features/shop/shop.dart';
 
 import 'widgets/game_hud.dart';
+import 'inventory_screen/inventory_screen.dart';
+import 'shop_screen/shop_screen.dart';
 
-/// Phase 3 game screen hosting the Flame game with farming HUD.
+/// Phase 4 game screen hosting the Flame game with farming HUD.
 ///
 /// The Flame game renders the world, player, and farm plots. Flutter widgets
 /// on top provide touch controls (joystick), tool selection, seed selection,
@@ -28,8 +32,7 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   late final MyLittleTownGame _game = MyLittleTownGame();
 
-  int _coins = 0;
-  int _energy = 100;
+  final int _energy = 100;
   String _feedbackMessage = 'Welcome to your farm!';
 
   @override
@@ -43,7 +46,11 @@ class _GameScreenState extends State<GameScreen> {
 
   InventoryFeature get _inventory => _world.inventory;
 
-  CropRegistry get _cropRegistry => _world.cropRegistry;
+  EconomyFeature get _economy => _world.economy;
+
+  SellingFeature get _selling => _world.selling;
+
+  ShopFeature get _shop => _world.shop;
 
   String _formatTimeOfDay(int secondsOfDay) {
     final hours = (secondsOfDay ~/ 3600) % 24;
@@ -65,6 +72,19 @@ class _GameScreenState extends State<GameScreen> {
 
   void _onInteract() {
     final worldPos = _world.playerFeature.movementController.position;
+
+    // Check for shop interaction (near the shop area at the town path)
+    final shopRect = const ui.Rect.fromLTWH(500, 200, 100, 60);
+    final playerRect = ui.Rect.fromLTWH(worldPos.x - 8, worldPos.y - 8, 16, 16);
+    if (shopRect.overlaps(playerRect) ||
+        _world.playerFeature.movementController.isWithinInteractionRange(
+          Vector2(550, 230),
+        )) {
+      _openShop();
+      return;
+    }
+
+    // Default: farming interaction
     final result = _farming.harvestAt(worldPos);
     _setFeedback(_farming.messageFor(result));
     if (result == FarmingActionResult.success) {
@@ -72,8 +92,34 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
-  void _onInventory() {
-    // Planned for a later phase.
+  void _openShop() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ShopScreen(
+          shop: _shop,
+          inventory: _inventory,
+          itemRegistry: _world.itemRegistry,
+          economy: _economy,
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+  }
+
+  void _openInventory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => InventoryScreen(
+          inventory: _inventory,
+          itemRegistry: _world.itemRegistry,
+          economy: _economy,
+          selling: _selling,
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
   }
 
   void _onSettings() {
@@ -145,13 +191,13 @@ class _GameScreenState extends State<GameScreen> {
       children: [
         GameWidget(game: _game),
         GameHUD(
-          coins: _coins,
+          coins: _economy.coins,
           day: world.gameTime.day,
           timeOfDay: timeOfDay,
           energy: _energy,
           onDirectionChanged: _onDirectionChanged,
           onInteract: _onInteract,
-          onInventory: _onInventory,
+          onInventory: _openInventory,
           onSettings: _onSettings,
           onPause: _onPause,
           onSelectHoe: _onSelectHoe,

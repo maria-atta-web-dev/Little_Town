@@ -64,9 +64,38 @@ referenced directly from gameplay.
 - **Persistence**: `PlayerSave` extended with `farmPlots` field
   (`List<Map<String, dynamic>>`), schema versioning maintained.
 
-## 7. Future decisions
+## 7. Phase 4 implementation notes
+
+- **Item model extended**: `buyValue`, `sellValue`, `isSellable`,
+  `isBuyable`, `ItemCategory` enum (seed, crop, tool, material, food,
+  crafting, special), `isTradable` getter.
+- **InventoryFeature contract expanded**: slot-based storage,
+  split/merge stacks, move items, `registerItem`, `allItems`.
+- **InventoryFeatureImpl**: `List<InventorySlot>` internal storage with
+  stack-limit enforcement, `add`/`remove`/`has`/`quantityOf`/`split`/`move`/
+  `mergeStacks`/`setQuantity`, JSON `toJson`/`fromJson`.
+- **ItemRegistry + createDefaultItemRegistry()**: 20+ items across seeds,
+  crops, tools, materials, food, crafting, special categories with
+  buy/sell values.
+- **EconomyFeature + EconomyFeatureImpl**: coin balance, add/remove coins,
+  buy/sell transactions, `Transaction` + `TransactionType` history,
+  JSON serialization.
+- **ShopFeature + ShopFeatureImpl + createGeneralStore()**: general store
+  listings with buy/sell prices, stock validation, funds checking,
+  inventory capacity checks, sell using listing price or registry sellValue.
+- **SellingFeature + SellingFeatureImpl + createSellingFeature()**: standalone
+  selling path independent of shop UI.
+- **Presentation**: `InventoryScreen` (grid slots, category filter,
+  item details, sell all, coin balance), `ShopScreen` (listings, quantity
+  selection, buy/sell buttons, insufficient funds feedback).
+- **Game integration**: `GameWorld` owns EconomyFeatureImpl, ItemRegistry,
+  SellingFeatureImpl, ShopFeatureImpl (lazy-init). `GameScreen` wires
+  economy coins to HUD, inventory button opens InventoryScreen.
+
+## 8. Future decisions
 
 - Introduce Riverpod or equivalent for state management.
 - Add Forge2D once gameplay physics are required.
 - Replace procedural artwork with pixel art assets.
-- Add selling economy (harvest → coins → buy seeds/upgrades).
+- NPCs with daily routines and dialogue (Phase 5).
+- Storage system (Phase 5).

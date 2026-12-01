@@ -33,11 +33,19 @@ builds a livable town around themselves.
 - **Inventory**: Item quantities, stack limits, seed/harvest item types
 - **Persistence**: Farm plot states and inventory saved/restored across sessions
 
-### Phase 4+ (planned)
-- **Economy**: Sell harvested crops for coins, buy seeds and upgrades
-- **Animal care**: feed, clean, breed, pet.
-- **Village life**: NPCs with routines and friendship arcs.
-- **Shops**: seed shop, general store with buying/selling.
+### Phase 4 (implemented)
+- **Economy**: Coin balance, buy/sell transactions, transaction history.
+- **Inventory**: Slot-based storage with stack limits, split/merge/move,
+  category filtering, sell-all, item details view.
+- **Selling**: Sell harvested crops and other items for coins,
+  standalone selling path independent of shop UI.
+- **Shops**: General store with seed packets, tools, materials, food,
+  crafting items; buy/sell with funds/stock/inventory validation.
+- **Item data**: 20+ items with buy/sell values, categories, stack limits.
+- **UI screens**: InventoryScreen (grid, filter, details, sell all),
+  ShopScreen (listings, quantity, buy/sell, funds feedback).
+- **Game integration**: Economy coins wired to HUD, inventory button
+  opens InventoryScreen, shop interaction at world coordinates.
 
 ## 5. Controls
 

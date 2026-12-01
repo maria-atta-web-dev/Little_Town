@@ -135,9 +135,6 @@ class PlayerComponent extends PositionComponent {
     double cy,
   ) {
     final frame = _toolUseFrame;
-    final swingOffset = frame == 0
-        ? 0.0
-        : (frame == 1 ? size * 1.5 : size * 0.75);
 
     _drawHead(canvas, paint, size, cx, cy - size);
     _drawBody(canvas, paint, size, cx, cy);

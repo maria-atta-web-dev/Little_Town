@@ -1,77 +1,304 @@
-import 'inventory.dart';
 import 'item.dart';
 
 /// Concrete implementation of [InventoryFeature].
 ///
-/// Maintains item quantities keyed by item id. Supports adding, removing,
-/// checking quantities, and stack limits per item definition.
+/// Maintains slot-based storage with stack limits, split/merge, and item
+/// movement. All operations validate against stack limits and slot
+/// availability.
 class InventoryFeatureImpl implements InventoryFeature {
-  InventoryFeatureImpl();
-
-  final Map<String, int> _items = <String, int>{};
+  InventoryFeatureImpl({this.slotCount = 36});
 
   @override
-  Map<String, int> get items => Map.unmodifiable(_items);
+  final int slotCount;
 
-  /// Returns the quantity of [itemId] currently held.
-  int quantityOf(String itemId) => _items[itemId] ?? 0;
+  final List<InventorySlot> _slots = <InventorySlot>[];
+  final Map<String, Item> _itemDefinitions = <String, Item>{};
 
-  /// Adds [quantity] of [itemId] to inventory.
-  ///
-  /// Returns the amount actually added (respecting stack limits).
-  int add(String itemId, int quantity, [Item? item]) {
+  @override
+  int get occupiedSlotCount => _slots.length;
+
+  @override
+  int get freeSlotCount => slotCount - _slots.length;
+
+  @override
+  bool get isFull => _slots.length >= slotCount;
+
+  @override
+  List<InventorySlot> get slots =>
+      List<InventorySlot>.from(_slots)
+        ..sort((a, b) => a.itemId.compareTo(b.itemId));
+
+  @override
+  Item? itemDefinition(String itemId) => _itemDefinitions[itemId];
+
+  @override
+  int quantityOf(String itemId) => _slots
+      .where((s) => s.itemId == itemId)
+      .fold(0, (sum, s) => sum + s.quantity);
+
+  @override
+  ({InventoryResult result, int added}) add(
+    String itemId,
+    int quantity, [
+    Item? item,
+  ]) {
     if (quantity <= 0) {
-      return 0;
+      return (result: InventoryResult.invalidQuantity, added: 0);
     }
 
-    final current = _items[itemId] ?? 0;
-    final maxStack = item?.stackLimit ?? 99;
-    final space = maxStack - current;
-    final toAdd = quantity.clamp(0, space);
+    final definition = item ?? _itemDefinitions[itemId];
+    final maxStack = definition?.stackLimit ?? 99;
+    final current = quantityOf(itemId);
 
-    if (toAdd > 0) {
-      _items[itemId] = current + toAdd;
-    }
-    return toAdd;
-  }
-
-  /// Removes [quantity] of [itemId] from inventory.
-  ///
-  /// Returns the amount actually removed.
-  int remove(String itemId, int quantity) {
-    if (quantity <= 0) {
-      return 0;
+    if (current == 0 && quantity > maxStack) {
+      return (result: InventoryResult.stackLimitExceeded, added: 0);
     }
 
-    final current = _items[itemId] ?? 0;
-    final toRemove = quantity.clamp(0, current);
+    var remaining = quantity;
+    var totalAdded = 0;
 
-    if (toRemove > 0) {
-      final newValue = current - toRemove;
-      if (newValue <= 0) {
-        _items.remove(itemId);
-      } else {
-        _items[itemId] = newValue;
+    // Fill existing stacks first
+    for (int i = 0; i < _slots.length && remaining > 0; i++) {
+      final slot = _slots[i];
+      if (slot.itemId != itemId) continue;
+      final space = maxStack - slot.quantity;
+      if (space <= 0) continue;
+      final toAdd = remaining.clamp(0, space);
+      _slots[i] = InventorySlot(
+        itemId: itemId,
+        quantity: slot.quantity + toAdd,
+      );
+      remaining -= toAdd;
+      totalAdded += toAdd;
+    }
+
+    // Create new slots for any remaining quantity
+    while (remaining > 0) {
+      if (isFull) break;
+      final toAdd = remaining.clamp(0, maxStack);
+      _slots.add(InventorySlot(itemId: itemId, quantity: toAdd));
+      remaining -= toAdd;
+      totalAdded += toAdd;
+    }
+
+    if (totalAdded == 0) {
+      final current = quantityOf(itemId);
+      if (current >= maxStack) {
+        return (result: InventoryResult.stackLimitExceeded, added: 0);
       }
+      return (result: InventoryResult.inventoryFull, added: 0);
     }
-    return toRemove;
+
+    return (result: InventoryResult.success, added: totalAdded);
   }
 
-  /// Checks whether at least [quantity] of [itemId] is available.
+  @override
+  ({InventoryResult result, int removed}) remove(String itemId, int quantity) {
+    if (quantity <= 0) {
+      return (result: InventoryResult.invalidQuantity, removed: 0);
+    }
+
+    var totalRemoved = 0;
+    var remaining = quantity;
+
+    for (int i = _slots.length - 1; i >= 0 && remaining > 0; i--) {
+      if (_slots[i].itemId != itemId) continue;
+      final toRemove = remaining.clamp(0, _slots[i].quantity);
+      final newQty = _slots[i].quantity - toRemove;
+      if (newQty <= 0) {
+        _slots.removeAt(i);
+      } else {
+        _slots[i] = InventorySlot(itemId: itemId, quantity: newQty);
+      }
+      remaining -= toRemove;
+      totalRemoved += toRemove;
+    }
+
+    if (totalRemoved == 0) {
+      return (result: InventoryResult.itemNotFound, removed: 0);
+    }
+
+    return (result: InventoryResult.success, removed: totalRemoved);
+  }
+
+  @override
   bool has(String itemId, int quantity) => quantityOf(itemId) >= quantity;
 
-  /// Clears all inventory.
-  void clear() {
-    _items.clear();
+  @override
+  InventoryResult move(int fromSlot, int toSlot) {
+    if (fromSlot < 0 || fromSlot >= _slots.length) {
+      return InventoryResult.invalidSlot;
+    }
+    if (toSlot < 0 || toSlot >= _slots.length) {
+      return InventoryResult.invalidSlot;
+    }
+    if (fromSlot == toSlot) {
+      return InventoryResult.success;
+    }
+
+    final from = _slots[fromSlot];
+    final to = _slots[toSlot];
+
+    if (from.itemId == to.itemId) {
+      // Same item: merge stacks
+      final definition = _itemDefinitions[from.itemId];
+      final maxStack = definition?.stackLimit ?? 99;
+      final space = maxStack - to.quantity;
+      if (space > 0) {
+        final toMove = from.quantity.clamp(0, space);
+        _slots[toSlot] = InventorySlot(
+          itemId: to.itemId,
+          quantity: to.quantity + toMove,
+        );
+        final remaining = from.quantity - toMove;
+        if (remaining <= 0) {
+          _slots.removeAt(fromSlot);
+          // Adjust toSlot if it was after fromSlot
+          if (fromSlot < toSlot) {
+            // toSlot index shifts down by 1 after removal
+          }
+        } else {
+          _slots[fromSlot] = InventorySlot(
+            itemId: from.itemId,
+            quantity: remaining,
+          );
+        }
+      }
+      return InventoryResult.success;
+    }
+
+    // Different items: swap slots
+    _slots[fromSlot] = to;
+    _slots[toSlot] = from;
+    return InventoryResult.success;
   }
 
-  /// Sets the quantity of [itemId] directly (used for save/load).
+  @override
+  ({InventoryResult result, int? newSlotIndex}) split(
+    int slotIndex,
+    int quantity,
+  ) {
+    if (slotIndex < 0 || slotIndex >= _slots.length) {
+      return (result: InventoryResult.invalidSlot, newSlotIndex: null);
+    }
+
+    final target = _slots[slotIndex];
+    if (quantity <= 0 || quantity >= target.quantity) {
+      return (result: InventoryResult.invalidQuantity, newSlotIndex: null);
+    }
+
+    if (isFull) {
+      return (result: InventoryResult.inventoryFull, newSlotIndex: null);
+    }
+
+    _slots[slotIndex] = InventorySlot(
+      itemId: target.itemId,
+      quantity: target.quantity - quantity,
+    );
+    _slots.add(InventorySlot(itemId: target.itemId, quantity: quantity));
+
+    return (result: InventoryResult.success, newSlotIndex: _slots.length - 1);
+  }
+
+  @override
+  int mergeStacks() {
+    int merges = 0;
+    var i = 0;
+    while (i < _slots.length) {
+      final itemId = _slots[i].itemId;
+      final definition = _itemDefinitions[itemId];
+      final maxStack = definition?.stackLimit ?? 99;
+
+      if (_slots[i].quantity >= maxStack) {
+        i++;
+        continue;
+      }
+
+      var merged = false;
+      var j = i + 1;
+      while (j < _slots.length) {
+        if (_slots[j].itemId != itemId) {
+          j++;
+          continue;
+        }
+
+        final space = maxStack - _slots[i].quantity;
+        if (space <= 0) break;
+
+        final toMove = _slots[j].quantity.clamp(0, space);
+        _slots[i] = InventorySlot(
+          itemId: itemId,
+          quantity: _slots[i].quantity + toMove,
+        );
+
+        final remaining = _slots[j].quantity - toMove;
+        if (remaining <= 0) {
+          _slots.removeAt(j);
+        } else {
+          _slots[j] = InventorySlot(itemId: itemId, quantity: remaining);
+          j++;
+        }
+
+        merges++;
+        merged = true;
+        break;
+      }
+
+      if (!merged) {
+        i++;
+      }
+    }
+
+    return merges;
+  }
+
+  @override
+  void clear() {
+    _slots.clear();
+  }
+
+  @override
   void setQuantity(String itemId, int quantity) {
     if (quantity <= 0) {
-      _items.remove(itemId);
+      _slots.removeWhere((s) => s.itemId == itemId);
     } else {
-      _items[itemId] = quantity;
+      _slots.removeWhere((s) => s.itemId == itemId);
+      final definition = _itemDefinitions[itemId];
+      final maxStack = definition?.stackLimit ?? 99;
+      var remaining = quantity;
+      while (remaining > 0) {
+        final toAdd = remaining.clamp(0, maxStack);
+        _slots.add(InventorySlot(itemId: itemId, quantity: toAdd));
+        remaining -= toAdd;
+      }
     }
+  }
+
+  @override
+  void registerItem(Item item) {
+    _itemDefinitions[item.id] = item;
+  }
+
+  @override
+  List<Item> get allItems => List.unmodifiable(_itemDefinitions.values);
+
+  /// Serializes all item quantities to a JSON-compatible map (summed by itemId).
+  Map<String, int> toJson() {
+    final result = <String, int>{};
+    for (final slot in _slots) {
+      result[slot.itemId] = (result[slot.itemId] ?? 0) + slot.quantity;
+    }
+    return Map.unmodifiable(result);
+  }
+
+  /// Restores item quantities from a JSON-compatible map.
+  void fromJson(Map<String, dynamic> json) {
+    _slots.clear();
+    json.forEach((key, value) {
+      if (value is num) {
+        _slots.add(InventorySlot(itemId: key, quantity: value.toInt()));
+      }
+    });
   }
 }
 

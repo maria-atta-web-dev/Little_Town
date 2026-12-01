@@ -1,6 +1,4 @@
-/// Named route definitions for the Phase 1 application shell.
-///
-/// Phase 2 will extend the router with feature-level routes and deep links.
+/// Named route definitions for the application shell.
 class AppRouter {
   AppRouter._();
 
@@ -9,4 +7,8 @@ class AppRouter {
   static const String startMenuRoute = '/menu';
 
   static const String gameRoute = '/game';
+
+  static const String inventoryRoute = '/inventory';
+
+  static const String shopRoute = '/shop';
 }

@@ -2,9 +2,9 @@
 
 Latest project status, completed features, current problems, next tasks, and exact continuation instructions for the next agent.
 
-## 1. Current status (as of Phase 3 completion)
+## 1. Current status (as of Phase 4 completion)
 
-- Phase: 3 — Complete Farming System (COMPLETE)
+- Phase: 4 — Inventory, Shopping & Economy (COMPLETE).
 - Project version: `1.0.0+1`
 - Root: `D:\Little_Town`
 - Git: initialized, branch `master`, latest commit pending
@@ -45,13 +45,29 @@ Latest project status, completed features, current problems, next tasks, and exa
 - **5 crop types**: Turnip, Carrot, Tomato, Potato, Strawberry — each with unique ID, seed item ID, harvest item ID, growth stages, grow time, sell price, stage colors
 - **Farm plots**: Extended with watering state (planted → plantedWatered → ready), unique plot IDs, JSON serialization/deserialization, growth affected by watering (1.5x speed when watered)
 - **Farming tools**: Hoe (till soil), Watering Can (water crops), Seeds (plant, consumes from inventory), Harvest (collect mature crops, adds to inventory)
-- **FarmingSystem**: Connects plots, tools, inventory, crop registry; validates actions (not in range, not tilled, no seeds, wrong tool, not ready, already watered); provides feedback messages
+- **FarmingSystem**: Connects plots, tools, inventory, crop registry; validates actions; provides feedback messages
 - **Player animation**: Tool-use animation with tool swing in 4 directions
 - **HUD**: Tool selector buttons (Hoe, Water, Seeds, Harvest), seed quantity display, feedback message bar
 - **Persistence**: PlayerSave extended with `farmPlots` field; plot states saved and restored; schema versioning
 - **Starting seeds**: Player begins with turnip, carrot, tomato, potato, strawberry seeds
-- **Tests**: 44 tests passing (player movement, collision, bounds, farming plot states, watering, growth, harvest, serialization, save model, etc.)
+- **Tests**: 44 tests passing
 - `flutter analyze`: clean (no errors/warnings)
+- `flutter build apk --debug`: succeeded
+
+### Phase 4 — Inventory, Shopping & Economy (complete)
+- **Item model extended**: buyValue, sellValue, isSellable, isBuyable, ItemCategory enum, isTradable getter
+- **InventoryFeature expanded**: slot-based storage, split/merge stacks, move items, registerItem, allItems
+- **InventoryFeatureImpl**: List<InventorySlot> storage with stack limits, split/merge/move, toJson/fromJson
+- **ItemRegistry + createDefaultItemRegistry()**: 20+ items across seeds, crops, tools, materials, food, crafting, special
+- **EconomyFeature + EconomyFeatureImpl**: coin balance, add/remove coins, buy/sell transactions, transaction history, JSON serialization
+- **ShopFeature + ShopFeatureImpl + createGeneralStore()**: general store with buy/sell, funds/stock/inventory validation
+- **SellingFeature + SellingFeatureImpl + createSellingFeature()**: standalone selling path
+- **InventoryScreen widget**: grid slots, category filtering, item details, sell all, coin balance
+- **ShopScreen widget**: shop listings, quantity selection, buy/sell buttons, insufficient funds feedback
+- **GameWorld/GameScreen**: economy coins to HUD, inventory button, shop interaction at world coordinates
+- **ActionButtons/AppRouter**: inventory button enabled, inventoryRoute/shopRoute added
+- **Tests**: 91 tests passing (44 existing + 47 new Phase 4)
+- `flutter analyze`: clean (0 errors)
 - `flutter build apk --debug`: succeeded
 
 ## 3. Current problems / notes
@@ -63,18 +79,17 @@ Latest project status, completed features, current problems, next tasks, and exa
 - No real device testing performed (Infinix X6812 not connected); emulator/device testing pending
 - D drive free space ~6.7 GB — large builds may run out of space
 - Procedural artwork used instead of external art assets — suitable for prototype, replace with pixel art in later phase
-- Currency display exists but is not yet connected to actual gameplay economy (no selling implemented)
-- Inventory button on HUD is still a placeholder (no inventory screen yet)
+- NPCs not yet implemented (Phase 5)
+- Storage system not yet implemented (Phase 5)
 
-## 4. Next tasks (Phase 3 continued → Phase 4)
+## 4. Next tasks (Phase 5)
 
 Per `docs/MASTER_ROADMAP.md`:
 
-1. Connect farming → harvest → inventory → sell → currency loop (selling system)
-2. NPCs with daily routines and dialogue
-3. Shops (seed shop, general store) with buying/selling
-4. Economy (coins, prices, purchase confirmation)
-5. Storage system
+1. NPCs with daily routines and dialogue
+2. Storage system
+3. Weather, seasons, day/night expansion
+4. Festivals, achievements
 
 Implementation approach: build one testable subsystem at a time; add tests; keep analyze clean; commit after each stable milestone.
 
@@ -93,12 +108,12 @@ D:\flutter\bin\flutter.bat build apk --debug
 1. Open `D:\Little_Town` in your editor/terminal.
 2. Confirm git is on `master` and working tree is clean: `git status`
 3. Read `docs/PROJECT_STATUS.md`, `docs/MASTER_ROADMAP.md`, `docs/TECHNICAL_ARCHITECTURE.md`, `docs/AGENTS.md`.
-4. Pick the next subsystem (e.g., selling/economy or NPCs).
-5. Implement incrementally under `lib/features/economy/` or `lib/features/npc/` with a `<feature>.dart` contract.
+4. Pick the next subsystem (e.g., NPCs or storage).
+5. Implement incrementally under `lib/features/npc/` or `lib/features/storage/` with a `<feature>.dart` contract.
 6. Add unit tests under `test/unit/` and widget tests under `test/widget/`.
 7. Run `dart format .`, `flutter analyze` (clean), `flutter test` (all pass).
 8. Update `docs/PROJECT_STATUS.md` and `docs/MASTER_ROADMAP.md` checkboxes.
-9. Create `docs/PHASE_REPORTS/PHASE_4_...` when complete.
+9. Create `docs/PHASE_REPORTS/PHASE_5_...` when complete.
 10. Commit with a descriptive message; never commit secrets.
 11. Report to the user: what completed, what runs, build result, what's missing, next prompt.
 
@@ -109,16 +124,16 @@ git log --oneline -5
 git status --short
 ```
 
-Latest commit: Phase 3 complete farming system + Phase 2 changes
+Latest commit: Phase 4 complete inventory, shopping & economy system
 
 ## 8. For the user — summary
 
-1. What was completed: Phase 3 — Complete Farming System. The game now has a full farming loop: walk to a plot, till with hoe, select seeds, plant, water with watering can, watch crops grow through stages, harvest when mature, and items are added to inventory. All farming data is saved and restored. 44 tests pass, analyze is clean, debug APK builds successfully.
+1. What was completed: Phase 4 — Inventory, Shopping & Economy. The game now has a complete economy loop: earn coins by selling items, spend coins at the general store, manage inventory with slot-based storage, split/merge stacks, and view item details. Inventory and Shop screens are fully functional UI screens. 91 tests pass, analyze is clean, debug APK builds successfully.
 
-2. What you can run right now: `D:\flutter\bin\flutter.bat run` (launches the game on a connected device/emulator). The APK will be at `build\app\outputs\flutter-apk\app-debug.apk`.
+2. What you can run right now: `D:\flutter\bin\flutter.bat run` (launches the game on a connected device/emulator). The APK will be at `build\app\outputs/flutter-apk/app-debug.apk`.
 
-3. Android build: In progress / check build output.
+3. Android build: `D:\flutter\bin/flutter.bat build apk --debug` — succeeded.
 
-4. Still missing: Selling/economy loop, NPCs, shops, inventory screen, real device testing, Firebase connection, audio, external art assets.
+4. Still missing: NPCs, storage system, weather/seasons, festivals, achievements, real device testing, Firebase connection, audio, external art assets.
 
-5. Next prompt/task: Implement the selling/economy loop (harvest → sell → coins) and/or begin NPCs.
+5. Next prompt/task: Implement NPCs with daily routines and/or storage system (Phase 5).

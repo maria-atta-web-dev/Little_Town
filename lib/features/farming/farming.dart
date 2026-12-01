@@ -2,11 +2,9 @@ library;
 
 import 'package:my_little_town/features/farming/farm_plot.dart';
 import 'package:my_little_town/features/farming/environment.dart';
-import 'package:my_little_town/features/farming/crop_definitions.dart';
 
 export 'package:my_little_town/features/farming/farm_plot.dart';
 export 'package:my_little_town/features/farming/environment.dart';
-export 'package:my_little_town/features/farming/crop_definitions.dart';
 
 /// Farming feature module.
 ///
