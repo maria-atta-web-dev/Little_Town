@@ -30,10 +30,7 @@
 
 ## Pending
 
-- `flutter build apk` debug build verification.
-- Phase 1 foundation report finalization.
-- Git checkpoint.
-- CI workflow (requires GitHub repository).
+- Phase 2: core farming loop.
 
 ## Next milestone
 

@@ -9,8 +9,8 @@
 - [x] Firebase integration points prepared.
 - [x] Error handling, logging, theme, navigation.
 - [x] Starter tests, formatting, analysis.
-- [ ] Android debug build verification.
-- [ ] Phase 1 foundation report.
+- [x] Android debug build verification.
+- [x] Phase 1 foundation report.
 
 ## Phase 2 — Core Farming Loop
 

@@ -11,7 +11,8 @@ class _FakePlayerSaveRepository implements PlayerSaveRepository {
   Future<PlayerSave?> load() async => _save;
 
   @override
-  Future<PlayerSave> loadOrCreate() async => _save ?? PlayerSave.initial('local_player');
+  Future<PlayerSave> loadOrCreate() async =>
+      _save ?? PlayerSave.initial('local_player');
 
   @override
   Future<void> save(PlayerSave save) async {
@@ -25,9 +26,11 @@ class _FakePlayerSaveRepository implements PlayerSaveRepository {
 }
 
 void main() {
-  testWidgets('MyLittleTownApp boots local save and shows start menu',
-      (WidgetTester tester) async {
-    final _FakePlayerSaveRepository saveRepository = _FakePlayerSaveRepository();
+  testWidgets('MyLittleTownApp boots local save and shows start menu', (
+    WidgetTester tester,
+  ) async {
+    final _FakePlayerSaveRepository saveRepository =
+        _FakePlayerSaveRepository();
 
     await tester.pumpWidget(
       MyLittleTownApp(localSaveRepository: saveRepository),
