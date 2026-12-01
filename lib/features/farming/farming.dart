@@ -1,11 +1,47 @@
+library;
+
+import 'package:my_little_town/features/farming/farm_plot.dart';
+import 'package:my_little_town/features/farming/environment.dart';
+
 /// Farming feature module.
 ///
-/// Phase 1 establishes the module boundary. Planting, watering and
-/// harvesting loops are implemented in Phase 2.
-library;
+/// Phase 2 implements the farm environment: plots, terrain, buildings, and
+/// decorative objects.
 
 /// Contract of the farming feature module.
 abstract class FarmingFeature {
   /// Identifier of the crop currently worked by the player, if any.
   String? get activeCropId;
+
+  /// All farm plots in the current world.
+  List<FarmPlotComponent> get plots;
+
+  /// All environment objects in the current world.
+  List<WorldObject> get environmentObjects;
+}
+
+/// Concrete implementation of [FarmingFeature].
+class FarmingFeatureImpl implements FarmingFeature {
+  FarmingFeatureImpl();
+
+  final List<FarmPlotComponent> _plots = <FarmPlotComponent>[];
+  final List<WorldObject> _environmentObjects = <WorldObject>[];
+
+  @override
+  String? get activeCropId => null;
+
+  @override
+  List<FarmPlotComponent> get plots => List.unmodifiable(_plots);
+
+  @override
+  List<WorldObject> get environmentObjects =>
+      List.unmodifiable(_environmentObjects);
+
+  void addPlot(FarmPlotComponent plot) {
+    _plots.add(plot);
+  }
+
+  void addEnvironmentObject(WorldObject object) {
+    _environmentObjects.add(object);
+  }
 }
