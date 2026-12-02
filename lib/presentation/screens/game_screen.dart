@@ -16,7 +16,10 @@ import 'package:my_little_town/features/npc/npc.dart';
 import 'package:my_little_town/features/animals/animals.dart';
 import 'package:my_little_town/features/crafting/crafting.dart';
 import 'package:my_little_town/features/cooking/cooking.dart';
+import 'package:my_little_town/core/services/service_locator.dart';
 import 'package:my_little_town/features/quests/quests.dart';
+import 'package:my_little_town/features/settings/settings.dart';
+import 'package:my_little_town/presentation/screens/settings_screen.dart';
 
 import 'widgets/game_hud.dart';
 import 'inventory_screen/inventory_screen.dart';
@@ -74,6 +77,9 @@ class _GameScreenState extends State<GameScreen> {
   CraftingFeatureImpl get _craftingFeature => _world.craftingFeature;
 
   CookingFeatureImpl get _cookingFeature => _world.cookingFeature;
+
+  PersistedSettingsFeature get _settings =>
+      ServiceLocator.instance.singleton<PersistedSettingsFeature>();
 
   String _formatTimeOfDay(int secondsOfDay) {
     final hours = (secondsOfDay ~/ 3600) % 24;
@@ -315,17 +321,13 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onSettings() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Settings'),
-        content: const Text('Settings screen coming in a later phase.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SettingsScreen(
+          settings: _settings,
+          onClose: () => Navigator.pop(context),
+        ),
       ),
     );
   }

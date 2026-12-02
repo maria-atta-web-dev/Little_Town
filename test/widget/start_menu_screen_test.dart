@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test';
 import 'package:my_little_town/presentation/screens/start_menu_screen.dart';
 
 void main() {
-  testWidgets('StartMenuScreen renders title and start button', (
+  testWidgets('StartMenuScreen renders title and New Game button', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(MaterialApp(home: StartMenuScreen()));
 
     expect(find.text('My Little Town: Pixel Days'), findsOneWidget);
-    expect(find.text('Start Game'), findsOneWidget);
+    expect(find.text('New Game'), findsOneWidget);
   });
 
   testWidgets('StartGame navigates to the game route', (
@@ -25,7 +25,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Start Game'));
+    await tester.tap(find.text('New Game'));
     await tester.pumpAndSettle();
 
     expect(find.text('GameScreen'), findsOneWidget);

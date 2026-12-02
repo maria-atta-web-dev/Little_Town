@@ -72,16 +72,23 @@
 - [x] 151 tests passing, analyze clean, debug APK built
 - [x] Phase 6 advanced gameplay & Firebase report
 
-## Phase 7 — Storage, Festivals & Polish
+## Phase 7 — Final Game Polish & Android APK Delivery (complete)
 
+- [x] Settings feature: music/SFX volume, mute, vibration, language, persisted via Hive
+- [x] SettingsScreen widget wired into GameScreen
+- [x] Main menu: New Game (with confirmation), Continue Game, Settings, Credits
+- [x] Onboarding: 4 tutorial pages, skippable, first-launch only
+- [x] Audio Manager: music/SFX volume, mute, play/stop music, play SFX
+- [x] Firebase integration prepared (not connected — user setup required)
+- [x] 147 unit tests passing, analyze clean, debug APK built
+
+## Phase 8 — Remaining Items
+
+- [ ] Real device testing on Infinix X6812
+- [ ] Firebase cloud save enablement (user project setup)
+- [ ] Audio assets (none bundled)
 - [ ] Storage system: chests, refrigerators
 - [ ] Festivals
 - [ ] Achievements
-- [ ] Firebase cloud save enablement (user project setup)
 - [ ] Visual quality pass (pixel art assets)
-- [ ] Audio system
-- [ ] Real device testing on Infinix X6812
-
-## Phase 8 — Launch
-
 - [ ] Beta, store readiness, performance tuning
