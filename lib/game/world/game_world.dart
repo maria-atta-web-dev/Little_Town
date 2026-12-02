@@ -3,15 +3,21 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../../features/animals/animals.dart';
+import '../../features/crafting/crafting.dart';
+import '../../features/cooking/cooking.dart';
 import '../../features/economy/economy.dart';
 import '../../features/economy/selling.dart';
 import '../../features/farming/crop_definitions.dart';
 import '../../features/farming/farming.dart';
 import '../../features/farming/farming_system.dart';
+import '../../features/fishing/fishing.dart';
 import '../../features/inventory/inventory.dart';
 import '../../features/npc/npc.dart';
 import '../../features/player/player.dart';
+import '../../features/quests/quests.dart';
+import '../../features/seasons/seasons.dart';
 import '../../features/shop/shop.dart';
+import '../../features/weather/weather.dart';
 import '../camera/camera_controller.dart';
 import '../rendering/world_renderer.dart';
 import '../systems/game_time_system.dart';
@@ -60,6 +66,12 @@ class GameWorld extends World {
   ShopFeatureImpl? _shop;
   SellingFeatureImpl? _selling;
   FarmingSystem? _farmingSystem;
+  QuestFeatureImpl? _questFeature;
+  CraftingFeatureImpl? _craftingFeature;
+  FishingFeatureImpl? _fishingFeature;
+  CookingFeatureImpl? _cookingFeature;
+  WeatherFeatureImpl? _weatherFeature;
+  SeasonFeatureImpl? _seasonFeature;
 
   GameTime get gameTime => _time;
 
@@ -90,6 +102,51 @@ class GameWorld extends World {
   AnimalRegistry get animalRegistry => _animalRegistry;
 
   AnimalsFeatureImpl get animalsFeature => _animalsFeature;
+
+  QuestFeatureImpl get questFeature {
+    _questFeature ??= QuestFeatureImpl(
+      registry: createDefaultQuestRegistry(),
+      inventory: _inventory,
+      economy: _economy,
+    );
+    return _questFeature!;
+  }
+
+  CraftingFeatureImpl get craftingFeature {
+    _craftingFeature ??= CraftingFeatureImpl(
+      registry: createDefaultCraftingRegistry(),
+      inventory: _inventory,
+    );
+    return _craftingFeature!;
+  }
+
+  FishingFeatureImpl get fishingFeature {
+    _fishingFeature ??= FishingFeatureImpl(
+      registry: createDefaultFishingRegistry(),
+      inventory: _inventory,
+      economy: _economy,
+    );
+    return _fishingFeature!;
+  }
+
+  CookingFeatureImpl get cookingFeature {
+    _cookingFeature ??= CookingFeatureImpl(
+      registry: createDefaultCookingRecipeRegistry(),
+      inventory: _inventory,
+      economy: _economy,
+    );
+    return _cookingFeature!;
+  }
+
+  WeatherFeatureImpl get weatherFeature {
+    _weatherFeature ??= WeatherFeatureImpl();
+    return _weatherFeature!;
+  }
+
+  SeasonFeatureImpl get seasonFeature {
+    _seasonFeature ??= SeasonFeatureImpl();
+    return _seasonFeature!;
+  }
 
   SellingFeatureImpl get selling {
     _selling ??= SellingFeatureImpl(
@@ -155,6 +212,11 @@ class GameWorld extends World {
     _inventory.add('seed_potato', 3);
     _inventory.add('seed_strawberry', 2);
 
+    // Give starting crafting materials
+    _inventory.add('material_wood', 20);
+    _inventory.add('material_stone', 10);
+    _inventory.add('material_fiber', 15);
+
     _cameraController.setWorldBounds(const ui.Rect.fromLTWH(0, 0, 900, 700));
     _environmentManager.initializeStartingFarm();
 
@@ -214,5 +276,9 @@ class GameWorld extends World {
     // Update animal care and wandering
     _animalsFeature.updateCare(dt);
     _animalsFeature.updateWandering(dt);
+
+    // Advance weather and seasons based on game time
+    weatherFeature.advance(dt);
+    seasonFeature.advance(dt);
   }
 }

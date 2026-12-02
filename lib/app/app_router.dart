@@ -11,4 +11,10 @@ class AppRouter {
   static const String inventoryRoute = '/inventory';
 
   static const String shopRoute = '/shop';
+
+  static const String questRoute = '/quests';
+
+  static const String craftingRoute = '/crafting';
+
+  static const String cookingRoute = '/cooking';
 }

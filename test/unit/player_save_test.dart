@@ -23,21 +23,60 @@ void main() {
     test('serializes and deserializes a save preserving all fields', () {
       final DateTime now = DateTime.utc(2026, 12, 1, 10, 0, 0);
       final PlayerSave save = PlayerSave(
-        schemaVersion: 1,
+        schemaVersion: 2,
         playerId: 'player-9',
         lastSavedAt: now,
         lastSyncedAt: now,
         coins: 125,
         experience: 340,
+        energy: 75,
         inventory: const <String, int>{'seed': 3, 'tool': 1},
+        farmPlots: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'plot-0', 'state': 'tilled'},
+        ],
+        npcFriendships: const <Map<String, dynamic>>[
+          <String, dynamic>{'npcId': 'npc_mara', 'friendshipPoints': 10},
+        ],
+        animalStates: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'animal-0', 'type': 'chicken'},
+        ],
+        questStates: const <Map<String, dynamic>>[
+          <String, dynamic>{
+            'questId': 'quest_first_harvest',
+            'status': 1,
+            'claimed': false,
+          },
+        ],
+        recipeStates: const <Map<String, dynamic>>[
+          <String, dynamic>{'recipeId': 'wooden_fence', 'timesCrafted': 1},
+        ],
+        cookingRecipeStates: const <Map<String, dynamic>>[
+          <String, dynamic>{
+            'recipeId': 'recipe_vegetable_soup',
+            'timesCooked': 1,
+          },
+        ],
+        fishingProgress: const <Map<String, dynamic>>[
+          <String, dynamic>{'fishCaughtCount': 3},
+        ],
+        weatherState: <String, dynamic>{
+          'currentWeather': 1,
+          'secondsRemaining': 1800,
+        },
+        seasonState: <String, dynamic>{
+          'currentSeason': 0,
+          'secondsRemaining': 3000,
+        },
+        playerPosition: <String, dynamic>{'x': 300.0, 'y': 400.0},
       );
 
       final Map<String, dynamic> json = save.toJson();
 
-      expect(json['schemaVersion'], 1);
+      expect(json['schemaVersion'], 2);
       expect(json['playerId'], 'player-9');
       expect(json['coins'], 125);
       expect(json['experience'], 340);
+      expect(json['energy'], 75);
 
       final PlayerSave restored = PlayerSave.fromJson(json);
 
@@ -45,7 +84,15 @@ void main() {
       expect(restored.playerId, save.playerId);
       expect(restored.coins, save.coins);
       expect(restored.experience, save.experience);
+      expect(restored.energy, save.energy);
       expect(restored.inventory, save.inventory);
+      expect(restored.questStates.length, save.questStates.length);
+      expect(restored.recipeStates.length, save.recipeStates.length);
+      expect(
+        restored.cookingRecipeStates.length,
+        save.cookingRecipeStates.length,
+      );
+      expect(restored.fishingProgress.length, save.fishingProgress.length);
       expect(restored.lastSavedAt, now);
     });
 

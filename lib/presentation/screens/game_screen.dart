@@ -14,10 +14,16 @@ import 'package:my_little_town/features/economy/selling.dart';
 import 'package:my_little_town/features/shop/shop.dart';
 import 'package:my_little_town/features/npc/npc.dart';
 import 'package:my_little_town/features/animals/animals.dart';
+import 'package:my_little_town/features/crafting/crafting.dart';
+import 'package:my_little_town/features/cooking/cooking.dart';
+import 'package:my_little_town/features/quests/quests.dart';
 
 import 'widgets/game_hud.dart';
 import 'inventory_screen/inventory_screen.dart';
 import 'shop_screen/shop_screen.dart';
+import 'quest_screen/quest_screen.dart';
+import 'crafting_screen/crafting_screen.dart';
+import 'cooking_screen/cooking_screen.dart';
 
 /// Phase 5 game screen hosting the Flame game with NPC, animal, and
 /// interaction systems.
@@ -62,6 +68,12 @@ class _GameScreenState extends State<GameScreen> {
   DialogueSystem get _dialogue => _world.dialogueSystem;
 
   AnimalsFeatureImpl get _animals => _world.animalsFeature;
+
+  QuestFeatureImpl get _questFeature => _world.questFeature;
+
+  CraftingFeatureImpl get _craftingFeature => _world.craftingFeature;
+
+  CookingFeatureImpl get _cookingFeature => _world.cookingFeature;
 
   String _formatTimeOfDay(int secondsOfDay) {
     final hours = (secondsOfDay ~/ 3600) % 24;
@@ -264,6 +276,44 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  void _openQuests() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => QuestScreen(
+          questFeature: _questFeature,
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+  }
+
+  void _openCrafting() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CraftingScreen(
+          craftingFeature: _craftingFeature,
+          inventory: _inventory,
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+  }
+
+  void _openCooking() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CookingScreen(
+          cookingFeature: _cookingFeature,
+          inventory: _inventory,
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+  }
+
   void _onSettings() {
     showDialog(
       context: context,
@@ -349,6 +399,9 @@ class _GameScreenState extends State<GameScreen> {
           selectedTool: _farming.selectedTool,
           seedQuantities: seedQuantities,
           feedbackMessage: _feedbackMessage,
+          onQuests: _openQuests,
+          onCrafting: _openCrafting,
+          onCooking: _openCooking,
         ),
       ],
     );

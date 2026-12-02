@@ -2,7 +2,7 @@
 
 ## Current version
 
-- Phase: 5 — NPCs, Dialogue, Animals & Town Environment (COMPLETE).
+- Phase: 6 — Advanced Gameplay Systems & Firebase Cloud Save (COMPLETE).
 - Project version: `1.0.0+1`.
 
 ## Completed
@@ -110,14 +110,72 @@
 - `flutter analyze`: clean (0 errors).
 - `flutter build apk --debug`: succeeded.
 
+### Phase 6 — Advanced Gameplay Systems & Firebase Cloud Save (COMPLETE)
+- **Quest System**: QuestFeature abstract contract + QuestFeatureImpl
+  (accept/report progress/complete/claim reward/JSON serialization).
+- **Quest data models**: QuestType, QuestStatus, ObjectiveType,
+  QuestObjective, QuestReward, QuestData, QuestState, QuestRegistry.
+- **6 sample quests**: First Harvest, Watering Wisdom, A Gift for Mara,
+  Leo's Catch, Fence for the Farm (farming, villager request, fishing,
+  crafting categories).
+- **Crafting System**: CraftingFeature abstract contract +
+  CraftingFeatureImpl (canCraft/craft/consume ingredients/add output/JSON).
+- **Crafting data models**: RecipeIngredient, RecipeData, RecipeState,
+  CraftingRegistry.
+- **5 crafting recipes**: Wooden Fence, Flower Pot, Basic Scarecrow,
+  Storage Box, Wooden Sign.
+- **Fishing System**: FishingFeature abstract contract +
+  FishingFeatureImpl (cast/update/attemptCatch/addCatch/JSON serialization).
+- **Fishing data models**: FishingLocationType, FishingLocation, FishData,
+  FishCatchResult, FishingRegistry.
+- **6 fish types**: Minnow, Carp, Sunfish (pond), Trout, Bass, Catfish
+  (river) with rarity, sell value, catch difficulty, availability conditions.
+- **Cooking System**: CookingFeature abstract contract +
+  CookingFeatureImpl (canCook/cook/consume ingredients/add output/JSON).
+- **Cooking data models**: CookingIngredient, CookingRecipeData,
+  CookingRecipeState, CookingRecipeRegistry.
+- **5 cooking recipes**: Vegetable Soup, Berry Pie, Tomato Salad,
+  Roasted Vegetables, Fresh Fish Meal (with energy restoration).
+- **Weather System**: WeatherFeature abstract contract + WeatherFeatureImpl
+  (advance/setWeather/nextWeather/JSON serialization).
+- **Weather types**: Sunny, Cloudy, Rainy, Stormy with seasonal modifiers
+  and crop watering integration.
+- **Season System**: SeasonFeature abstract contract + SeasonFeatureImpl
+  (advance/setSeason/nextSeason/JSON serialization).
+- **Season types**: Spring, Summer, Autumn, Winter with crop growth
+  multipliers, water bonuses, environment colors.
+- **PlayerSave schema v2**: Added energy, questStates, recipeStates,
+  cookingRecipeStates, fishingProgress, weatherState, seasonState,
+  playerPosition fields with JSON serialization, copyWith, equality,
+  hashCode.
+- **Firebase integration**: FirebaseService (initialization, anonymous
+  auth, UID retrieval, sign-out), FirebaseCloudPlayerSaveRepository
+  (full PlayerSave upload/download under users/{uid}/gameSaves/main),
+  FirebaseSaveSynchronizer (conflict resolution via lastSavedAt timestamps),
+  NoopSaveSynchronizer fallback when Firebase unavailable.
+- **Firestore security rules**: users/{uid}/gameSaves/main — user-scoped
+  read/write only, no public access.
+- **UI screens**: QuestScreen (quest journal with status grouping),
+  CraftingScreen (recipe list with craft actions), CookingScreen (recipe
+  list with cook actions), GameHUD extended with Quests/Craft/Cook buttons.
+- **GameWorld integration**: All new features wired into GameWorld
+  getters and update() loop (weather/season advancement).
+- **GameScreen**: Quests/Craft/Cook buttons added to HUD, screens opened
+  via Navigator.push.
+- Tests: 151 passing (91 existing + 60 Phase 6).
+- `flutter analyze`: clean (0 errors).
+- `flutter build apk --debug`: succeeded.
+
 ## In progress
 
 - None.
 
 ## Pending
 
-- Phase 6: Storage system, weather/seasons, festivals, achievements.
+- Phase 7: Storage system (chests, refrigerators), festivals, achievements.
+- Real device testing on Infinix X6812.
+- Firebase project setup by user (see docs/FIREBASE_SETUP_GUIDE.md).
 
 ## Next milestone
 
-- Phase 6: Storage & seasonal systems.
+- Phase 7: Storage & festival systems.

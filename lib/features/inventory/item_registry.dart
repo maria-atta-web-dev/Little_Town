@@ -112,6 +112,80 @@ ItemRegistry createDefaultItemRegistry() {
     ),
   );
 
+  // === FISH ===
+  registry.register(
+    Item(
+      id: 'fish_minnow',
+      name: 'Minnow',
+      description: 'A small common fish found in ponds.',
+      category: ItemCategory.crop,
+      stackLimit: 99,
+      iconColor: const Color(0xFF42A5F5),
+      sellValue: 5,
+      isSellable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fish_carp',
+      name: 'Carp',
+      description: 'A common pond fish.',
+      category: ItemCategory.crop,
+      stackLimit: 99,
+      iconColor: const Color(0xFF42A5F5),
+      sellValue: 8,
+      isSellable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fish_sunfish',
+      name: 'Sunfish',
+      description: 'An uncommon pond fish.',
+      category: ItemCategory.crop,
+      stackLimit: 99,
+      iconColor: const Color(0xFF42A5F5),
+      sellValue: 15,
+      isSellable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fish_trout',
+      name: 'Trout',
+      description: 'An uncommon river fish.',
+      category: ItemCategory.crop,
+      stackLimit: 99,
+      iconColor: const Color(0xFF42A5F5),
+      sellValue: 12,
+      isSellable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fish_bass',
+      name: 'Bass',
+      description: 'A rare river fish.',
+      category: ItemCategory.crop,
+      stackLimit: 99,
+      iconColor: const Color(0xFF42A5F5),
+      sellValue: 25,
+      isSellable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fish_catfish',
+      name: 'Catfish',
+      description: 'A rare river fish active at night.',
+      category: ItemCategory.crop,
+      stackLimit: 99,
+      iconColor: const Color(0xFF42A5F5),
+      sellValue: 30,
+      isSellable: true,
+    ),
+  );
+
   // === CROPS (HARVESTED) ===
   registry.register(
     Item(
@@ -347,6 +421,180 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFFFFD700),
       buyValue: 100,
       sellValue: 50,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+
+  // === COOKING INGREDIENTS ===
+  registry.register(
+    Item(
+      id: 'wheat',
+      name: 'Wheat',
+      description: 'A grain used in cooking recipes.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFD4AC0D),
+      buyValue: 4,
+      sellValue: 2,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'clay',
+      name: 'Clay',
+      description: 'Moldable earth used for pottery and crafts.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFB98B6C),
+      buyValue: 5,
+      sellValue: 2,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+
+  // === COOKED FOOD ===
+  registry.register(
+    Item(
+      id: 'vegetable_soup',
+      name: 'Vegetable Soup',
+      description: 'A warm soup made from fresh vegetables.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFF4CAF50),
+      buyValue: 15,
+      sellValue: 8,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'berry_pie',
+      name: 'Berry Pie',
+      description: 'A sweet pie made from strawberries.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFEC407A),
+      buyValue: 25,
+      sellValue: 15,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'tomato_salad',
+      name: 'Tomato Salad',
+      description: 'A fresh salad of ripe tomatoes.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFEF5350),
+      buyValue: 10,
+      sellValue: 5,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'roasted_vegetables',
+      name: 'Roasted Vegetables',
+      description: 'Hearty roasted root vegetables.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFF8D6E63),
+      buyValue: 18,
+      sellValue: 10,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fresh_fish_meal',
+      name: 'Fresh Fish Meal',
+      description: 'A nutritious meal made from freshly caught fish.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFF455A64),
+      buyValue: 30,
+      sellValue: 18,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+
+  // === CRAFTED ITEMS ===
+  registry.register(
+    Item(
+      id: 'wooden_fence',
+      name: 'Wooden Fence',
+      description: 'A simple fence to protect your crops.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFF8D6E63),
+      buyValue: 10,
+      sellValue: 5,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'flower_pot',
+      name: 'Flower Pot',
+      description: 'A decorative pot for flowers.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFFB98B6C),
+      buyValue: 8,
+      sellValue: 4,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'basic_scarecrow',
+      name: 'Basic Scarecrow',
+      description: 'Protects crops from birds.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFF795548),
+      buyValue: 20,
+      sellValue: 10,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'storage_box',
+      name: 'Storage Box',
+      description: 'Extra storage for your items.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFF795548),
+      buyValue: 30,
+      sellValue: 15,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'wooden_sign',
+      name: 'Wooden Sign',
+      description: 'A simple sign for marking areas.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFF8D6E63),
+      buyValue: 5,
+      sellValue: 2,
       isSellable: true,
       isBuyable: false,
     ),

@@ -136,10 +136,60 @@ referenced directly from gameplay.
   feed/collect/pet-follow interaction `AlertDialog`s, nearest-NPC and
   nearest-animal lookup by position.
 
-## 9. Future decisions
+## 9. Phase 6 implementation notes
+
+- **Quest System**: `QuestFeature` abstract contract + `QuestFeatureImpl`
+  (accept/reportProgress/complete/claimReward/JSON serialization).
+  Models: `QuestType`, `QuestStatus`, `ObjectiveType`, `QuestObjective`,
+  `QuestReward`, `QuestData`, `QuestState`. `QuestRegistry` with 6 sample
+  quests covering farming, villager request, fishing, and crafting
+  categories.
+- **Crafting System**: `CraftingFeature` abstract contract +
+  `CraftingFeatureImpl` (canCraft/craft/JSON). Models: `RecipeIngredient`,
+  `RecipeData`, `RecipeState`. `CraftingRegistry` with 5 recipes consuming
+  inventory ingredients to produce output items.
+- **Fishing System**: `FishingFeature` abstract contract +
+  `FishingFeatureImpl` (cast/update/attemptCatch/addCatch/JSON).
+  Models: `FishingLocationType`, `FishingLocation`, `FishData`,
+  `FishCatchResult`. `FishingRegistry` with 6 fish types across 2
+  locations (pond: Minnow/Carp/Sunfish; river: Trout/Bass/Catfish).
+- **Cooking System**: `CookingFeature` abstract contract +
+  `CookingFeatureImpl` (canCook/cook/JSON). Models: `CookingIngredient`,
+  `CookingRecipeData`, `CookingRecipeState`. `CookingRecipeRegistry`
+  with 5 recipes restoring player energy (Vegetable Soup, Berry Pie,
+  Tomato Salad, Roasted Vegetables, Fresh Fish Meal).
+- **Weather System**: `WeatherFeature` abstract contract +
+  `WeatherFeatureImpl` (advance/setWeather/nextWeather/JSON).
+  Types: `Sunny`, `Cloudy`, `Rainy`, `Stormy` with seasonal modifiers.
+  Rainy/Stormy auto-water crops.
+- **Season System**: `SeasonFeature` abstract contract +
+  `SeasonFeatureImpl` (advance/setSeason/nextSeason/JSON).
+  Types: `Spring`, `Summer`, `Autumn`, `Winter` with crop growth
+  multipliers, watering bonuses, environment colors.
+- **PlayerSave schema v2**: Added `energy`, `questStates`, `recipeStates`,
+  `cookingRecipeStates`, `fishingProgress`, `weatherState`, `seasonState`,
+  `playerPosition` fields with JSON serialization, `copyWith`, `==`,
+  `hashCode`.
+- **Firebase integration**: `FirebaseService` (initialization, anonymous
+  auth, UID retrieval, sign-out, offline-safe), `FirebaseCloudPlayerSaveRepository`
+  (full `PlayerSave` under `users/{uid}/gameSaves/main`),
+  `FirebaseSaveSynchronizer` (conflict resolution via `lastSavedAt`
+  timestamps), `NoopSaveSynchronizer` fallback when Firebase unavailable.
+- **Firestore security rules**: `users/{uid}/gameSaves/main` — user-scoped
+  read/write only, no public access. File: `firebase/firestore.rules`.
+- **Presentation**: `QuestScreen` (quest journal grouped by status),
+  `CraftingScreen` (recipe list with craft actions), `CookingScreen`
+  (recipe list with cook actions), `GameHUD` extended with Quests/Craft/
+  Cook buttons.
+- **GameWorld integration**: All new feature getters wired into
+  `GameWorld`; weather/season advancement in `update()`.
+- **GameScreen**: Quests/Craft/Cook buttons added to HUD; screens opened
+  via `Navigator.push`.
+
+## 10. Future decisions
 
 - Introduce Riverpod or equivalent for state management.
 - Add Forge2D once gameplay physics are required.
 - Replace procedural artwork with pixel art assets.
-- NPCs with daily routines and dialogue (Phase 5).
-- Storage system (Phase 5).
+- Storage system (chests, refrigerators).
+- Festivals and achievements.

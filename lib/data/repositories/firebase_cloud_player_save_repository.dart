@@ -8,16 +8,15 @@ import 'package:my_little_town/data/repositories/cloud_player_save_repository.da
 
 /// Firebase backed implementation of [CloudPlayerSaveRepository].
 ///
-/// Phase 1 state:
-/// - The Firebase services are referenced through the standard Firebase SDK
-///   singletons so that wiring can be completed once a real Firebase project
-///   is configured via `flutterfire configure`.
-/// - The player id used for the cloud document is resolved from the anonymous
-///   Firebase Auth user, falling back to a local player identifier.
+/// All player data is stored under the authenticated user's UID at:
+/// `users/{uid}/gameSaves/main`
 ///
-/// This implementation is integration ready and must only be activated after
-/// Firebase initialization succeeded; otherwise it throws a
-/// [FirebaseNotConfiguredException].
+/// The save document contains the full serialized [PlayerSave], including
+/// quest progress, crafting state, fishing progress, cooking progress,
+/// weather, season, and player position.
+///
+/// This implementation throws [FirebaseNotConfiguredException] when
+/// Firebase has not been initialized.
 class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
   FirebaseCloudPlayerSaveRepository({this._firestore, this._auth});
 
@@ -29,12 +28,23 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
 
   FirebaseAuth get _authInstance => _auth ?? FirebaseAuth.instance;
 
+  /// Returns the authenticated user's UID, or falls back to the local
+  /// player ID when no user is signed in.
   String get _playerId {
     final String? uid = _authInstance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
       return uid;
     }
     return kDefaultPlayerId;
+  }
+
+  /// Returns the Firestore document reference for the player's save.
+  DocumentReference _documentRef() {
+    return _firestoreInstance
+        .collection(kCloudUsersCollection)
+        .doc(_playerId)
+        .collection(kCloudGameSavesCollection)
+        .doc(kCloudSaveDocumentId);
   }
 
   @override
@@ -46,20 +56,25 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
     }
 
     try {
-      final DocumentReference documentRef = _firestoreInstance
-          .collection(kCloudUsersCollection)
-          .doc(_playerId)
-          .collection(kCloudGameSavesCollection)
-          .doc(kCloudSaveDocumentId);
-
-      await documentRef.set(<String, dynamic>{
+      await _documentRef().set(<String, dynamic>{
         'playerId': save.playerId,
         'schemaVersion': save.schemaVersion,
         'lastSavedAt': save.lastSavedAt?.toIso8601String(),
         'lastSyncedAt': DateTime.now().toIso8601String(),
         'coins': save.coins,
         'experience': save.experience,
+        'energy': save.energy,
         'inventory': save.inventory,
+        'farmPlots': save.farmPlots,
+        'npcFriendships': save.npcFriendships,
+        'animalStates': save.animalStates,
+        'questStates': save.questStates,
+        'recipeStates': save.recipeStates,
+        'cookingRecipeStates': save.cookingRecipeStates,
+        'fishingProgress': save.fishingProgress,
+        'weatherState': save.weatherState,
+        'seasonState': save.seasonState,
+        'playerPosition': save.playerPosition,
       }, SetOptions(merge: true));
     } catch (error) {
       throw CloudSaveException(
@@ -78,12 +93,7 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
     }
 
     try {
-      final DocumentSnapshot documentSnapshot = await _firestoreInstance
-          .collection(kCloudUsersCollection)
-          .doc(_playerId)
-          .collection(kCloudGameSavesCollection)
-          .doc(kCloudSaveDocumentId)
-          .get();
+      final DocumentSnapshot documentSnapshot = await _documentRef().get();
 
       if (!documentSnapshot.exists) {
         return null;
@@ -112,12 +122,7 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
     }
 
     try {
-      await _firestoreInstance
-          .collection(kCloudUsersCollection)
-          .doc(_playerId)
-          .collection(kCloudGameSavesCollection)
-          .doc(kCloudSaveDocumentId)
-          .delete();
+      await _documentRef().delete();
     } catch (error) {
       throw CloudSaveException(
         message: 'Failed to delete player save from cloud: $error',

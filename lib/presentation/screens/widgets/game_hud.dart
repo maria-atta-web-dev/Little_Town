@@ -23,6 +23,9 @@ class GameHUD extends StatelessWidget {
     required this.onInventory,
     required this.onSettings,
     required this.onPause,
+    required this.onQuests,
+    required this.onCrafting,
+    required this.onCooking,
     required this.onSelectHoe,
     required this.onSelectWateringCan,
     required this.onSelectHarvest,
@@ -51,6 +54,15 @@ class GameHUD extends StatelessWidget {
   final VoidCallback onInventory;
   final VoidCallback onSettings;
   final VoidCallback onPause;
+
+  /// Open the quest journal.
+  final VoidCallback onQuests;
+
+  /// Open the crafting screen.
+  final VoidCallback onCrafting;
+
+  /// Open the cooking screen.
+  final VoidCallback onCooking;
 
   /// Select the hoe tool.
   final VoidCallback onSelectHoe;
@@ -132,6 +144,10 @@ class GameHUD extends StatelessWidget {
                 onSettings: onSettings,
                 onPause: onPause,
               ),
+              const SizedBox(width: 8),
+              _buildIconButton(Icons.list, onQuests, 'Quests'),
+              _buildIconButton(Icons.build, onCrafting, 'Craft'),
+              _buildIconButton(Icons.restaurant, onCooking, 'Cook'),
             ],
           ),
         ],
@@ -309,6 +325,24 @@ class GameHUD extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildIconButton(IconData icon, VoidCallback onPressed, String label) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: Icon(icon, size: 20, color: Colors.white),
+          onPressed: onPressed,
+          constraints: const BoxConstraints(),
+          padding: const EdgeInsets.all(6),
+        ),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 10),
+        ),
+      ],
     );
   }
 }

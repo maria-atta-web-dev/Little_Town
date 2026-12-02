@@ -58,18 +58,26 @@
 - [x] GameWorld/GameScreen integration for NPCs and animals
 - [x] Phase 5 NPCs, animals & town report
 
-## Phase 6 — Storage & Seasonal Systems
+## Phase 6 — Advanced Gameplay Systems & Firebase Cloud Save (complete)
+
+- [x] Quest system: 6 sample quests (farming, villager request, fishing, crafting)
+- [x] Crafting system: 5 recipes consuming inventory ingredients
+- [x] Fishing system: 6 fish types across 2 locations (pond, river)
+- [x] Cooking system: 5 recipes restoring player energy
+- [x] Weather system: Sunny, Cloudy, Rainy, Stormy with seasonal modifiers
+- [x] Seasons system: Spring, Summer, Autumn, Winter with growth/water bonuses
+- [x] PlayerSave schema v2: energy, quests, recipes, cooking, fishing, weather, season, position
+- [x] Firebase integration: init, anonymous auth, cloud save, synchronizer, security rules
+- [x] UI screens: Quest, Crafting, Cooking journals + HUD buttons
+- [x] 151 tests passing, analyze clean, debug APK built
+- [x] Phase 6 advanced gameplay & Firebase report
+
+## Phase 7 — Storage, Festivals & Polish
 
 - [ ] Storage system: chests, refrigerators
-- [ ] Weather system
-- [ ] Seasons system
-- [ ] Day/night expansion
 - [ ] Festivals
 - [ ] Achievements
-
-## Phase 7 — Polish & Cloud
-
-- [ ] Firebase cloud save enablement
+- [ ] Firebase cloud save enablement (user project setup)
 - [ ] Visual quality pass (pixel art assets)
 - [ ] Audio system
 - [ ] Real device testing on Infinix X6812

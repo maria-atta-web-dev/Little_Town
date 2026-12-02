@@ -90,6 +90,26 @@ Starting farm includes:
 - Pond with animated water
 - Town path leading toward market area
 
+### Phase 6 (implemented)
+- **Quests**: 6 sample quests — First Harvest, Watering Wisdom, A Gift for
+  Mara, Leo's Catch, Fence for the Farm — covering farming, villager
+  request, fishing, and crafting categories. Quest lifecycle: accept,
+  report progress, complete, claim reward.
+- **Crafting**: 5 recipes — Wooden Fence, Flower Pot, Basic Scarecrow,
+  Storage Box, Wooden Sign — requiring ingredient items consumed from
+  inventory, producing output items.
+- **Fishing**: 6 fish types across 2 locations — pond (Minnow, Carp,
+  Sunfish) and river (Trout, Bass, Catfish) — with rarity, sell value,
+  catch difficulty, and availability conditions. Cast, wait for bite,
+  attempt catch, add to inventory.
+- **Cooking**: 5 recipes — Vegetable Soup, Berry Pie, Tomato Salad,
+  Roasted Vegetables, Fresh Fish Meal — requiring ingredient items,
+  restoring player energy when cooked.
+- **Weather**: 4 types — Sunny, Cloudy, Rainy, Stormy — with seasonal
+  modifiers; Rainy/Stormy auto-water crops, reducing need to water.
+- **Seasons**: 4 types — Spring, Summer, Autumn, Winter — with crop
+  growth multipliers, watering bonuses, and environment color changes.
+
 ## 7. Success Metrics
 
 - Stable 30 FPS target on a 4 GB RAM device.
