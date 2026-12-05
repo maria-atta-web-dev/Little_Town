@@ -32,34 +32,16 @@ class SeasonData {
 
 /// Contract of the season feature module.
 abstract class SeasonFeature {
-  /// Current season type.
   SeasonType get currentSeason;
-
-  /// Current season data.
   SeasonData get seasonData;
-
-  /// Seconds remaining in the current season.
   int get secondsRemaining;
-
-  /// Whether crops grow faster in this season.
   double get cropGrowthMultiplier => seasonData.cropMultiplier;
-
-  /// Whether watering provides extra bonus in this season.
   double get waterBonus => seasonData.waterBonus;
 
-  /// Advances the season simulation by [dt] seconds.
   void advance(double dt);
-
-  /// Forces a specific [seasonType].
   void setSeason(SeasonType type);
-
-  /// Returns the next season in the cycle.
   SeasonType nextSeason();
-
-  /// Serializes season state to JSON.
   Map<String, dynamic> toJson();
-
-  /// Restores season state from JSON.
   void fromJson(Map<String, dynamic> json);
 }
 
@@ -116,6 +98,7 @@ class SeasonFeatureImpl implements SeasonFeature {
 
   SeasonType _currentSeason = SeasonType.spring;
   int _secondsRemaining = 3600;
+  double _dtAccumulator = 0.0;
 
   @override
   SeasonType get currentSeason => _currentSeason;
@@ -134,7 +117,13 @@ class SeasonFeatureImpl implements SeasonFeature {
 
   @override
   void advance(double dt) {
-    _secondsRemaining = (_secondsRemaining - dt.toInt()).clamp(
+    _dtAccumulator += dt;
+    if (_dtAccumulator < 1.0) {
+      return;
+    }
+    final wholeSeconds = _dtAccumulator.floor();
+    _dtAccumulator -= wholeSeconds;
+    _secondsRemaining = (_secondsRemaining - wholeSeconds).clamp(
       0,
       _secondsRemaining,
     );
@@ -148,6 +137,7 @@ class SeasonFeatureImpl implements SeasonFeature {
   void setSeason(SeasonType type) {
     _currentSeason = type;
     _secondsRemaining = seasonData.durationSeconds;
+    _dtAccumulator = 0.0;
   }
 
   @override
@@ -174,7 +164,15 @@ class SeasonFeatureImpl implements SeasonFeature {
 
   @override
   void fromJson(Map<String, dynamic> json) {
-    _currentSeason = SeasonType.values[json['currentSeason'] as int];
-    _secondsRemaining = json['secondsRemaining'] as int;
+    final idx = (json['currentSeason'] as int? ?? 0).clamp(
+      0,
+      SeasonType.values.length - 1,
+    );
+    _currentSeason = SeasonType.values[idx];
+    _secondsRemaining = (json['secondsRemaining'] as int? ?? 3600).clamp(
+      0,
+      86400,
+    );
+    _dtAccumulator = 0.0;
   }
 }

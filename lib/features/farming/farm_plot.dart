@@ -3,22 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 /// State of a single farm plot.
-enum FarmPlotState {
-  /// Untouched land, not yet prepared.
-  empty,
-
-  /// Tilled soil, ready for planting.
-  tilled,
-
-  /// Planted with a crop, growing (dry soil).
-  planted,
-
-  /// Planted with a crop, watered soil.
-  plantedWatered,
-
-  /// Mature crop ready for harvesting.
-  ready,
-}
+enum FarmPlotState { empty, tilled, planted, plantedWatered, ready }
 
 /// Data describing a crop type.
 class CropData {
@@ -34,38 +19,18 @@ class CropData {
     this.description = '',
   });
 
-  /// Unique identifier for this crop type.
   final String id;
-
-  /// Human-readable display name.
   final String name;
-
-  /// Item ID of the seed used to plant this crop.
   final String seedItemId;
-
-  /// Item ID produced when harvesting this crop.
   final String harvestItemId;
-
-  /// Number of distinct growth stages.
   final int growthStages;
-
-  /// Colors for each growth stage (indexed by stage).
   final List<ui.Color> stageColors;
-
-  /// Total seconds to reach maturity.
   final int growTimeSeconds;
-
-  /// Selling price per harvested unit.
   final int sellPrice;
-
-  /// Optional description shown in shops/tooltips.
   final String description;
 }
 
 /// A single cultivable farm plot rendered in the game world.
-///
-/// Each plot has a unique [plotId], tracks its own [state], crop, growth
-/// progress, and watering status. All data can be saved and restored.
 class FarmPlotComponent extends PositionComponent {
   FarmPlotComponent({
     required this.plotId,
@@ -74,24 +39,48 @@ class FarmPlotComponent extends PositionComponent {
     required this.plotSize,
   }) : super(size: Vector2.all(plotSize));
 
-  /// Unique identifier for this plot (used for save/load).
   final String plotId;
-
-  /// Grid X coordinate.
   final int gridX;
-
-  /// Grid Y coordinate.
   final int gridY;
-
-  /// Size of the plot in logical pixels.
   final double plotSize;
 
   FarmPlotState _state = FarmPlotState.empty;
   int _growthStage = 0;
   int _secondsPlanted = 0;
+  double _growthAccumulator = 0.0;
   int _secondsWatered = 0;
   String? _cropId;
   bool _isWatered = false;
+  double _sparkleTimer = 0.0;
+
+  static final ui.Paint _soilPaint = ui.Paint();
+  static final ui.Paint _soilHighlightPaint = ui.Paint()
+    ..color = const ui.Color(0x28FFF8E7);
+  static final ui.Paint _borderPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.2;
+  static final ui.Paint _waterOverlayPaint = ui.Paint()
+    ..color = const ui.Color(0x5200ACC1);
+  static final ui.Paint _dropletPaint = ui.Paint()
+    ..color = const ui.Color(0xCCB2EBF2);
+  static final ui.Paint _furrowPaint = ui.Paint()
+    ..color = const ui.Color(0xFF3E2810)
+    ..strokeWidth = 1.2;
+  static final ui.Paint _readyRingPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFEB3B)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.8;
+  static final ui.Paint _stemPaint = ui.Paint()
+    ..color = const ui.Color(0xFF33691E);
+  static final ui.Paint _leafLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF7CB342);
+  static final ui.Paint _leafPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4CAF50);
+  static final ui.Paint _fruitPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFD54F);
+  static final ui.Paint _fruitAccentPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFFFFF);
 
   FarmPlotState get state => _state;
   int get growthStage => _growthStage;
@@ -107,12 +96,14 @@ class FarmPlotComponent extends PositionComponent {
       _state == FarmPlotState.plantedWatered ||
       _state == FarmPlotState.ready;
   bool get isWatered => _isWatered;
+  int get secondsPlanted => _secondsPlanted;
 
   /// Tills the plot, preparing it for planting.
   void till() {
     _state = FarmPlotState.tilled;
     _growthStage = 0;
     _secondsPlanted = 0;
+    _growthAccumulator = 0.0;
     _secondsWatered = 0;
     _cropId = null;
     _isWatered = false;
@@ -126,6 +117,7 @@ class FarmPlotComponent extends PositionComponent {
     _state = FarmPlotState.planted;
     _growthStage = 0;
     _secondsPlanted = 0;
+    _growthAccumulator = 0.0;
     _secondsWatered = 0;
     _cropId = cropId;
     _isWatered = false;
@@ -143,20 +135,28 @@ class FarmPlotComponent extends PositionComponent {
     _secondsWatered = _secondsPlanted;
   }
 
-  /// Advances growth by [dt] seconds using game time.
-  ///
-  /// Watered crops grow faster than dry crops. Returns true when the plot
-  /// becomes ready to harvest.
-  bool advanceGrowth(double dt, CropData crop) {
-    if (!isPlanted || _cropId != crop.id) {
+  /// Advances growth by [dt] seconds using fractional accumulation.
+  bool advanceGrowth(
+    double dt,
+    CropData crop, {
+    double seasonMultiplier = 1.0,
+  }) {
+    if (!isPlanted || _state == FarmPlotState.ready || _cropId != crop.id) {
       return false;
     }
 
-    // Watered crops grow at 1.5x speed, dry crops at normal speed.
-    final growthRate = _isWatered ? 1.5 : 1.0;
-    _secondsPlanted += (dt * growthRate).toInt();
+    final growthRate = (_isWatered ? 1.5 : 1.0) * seasonMultiplier;
+    _growthAccumulator += dt * growthRate;
+    if (_growthAccumulator >= 1.0) {
+      final wholeSeconds = _growthAccumulator.floor();
+      _growthAccumulator -= wholeSeconds;
+      _secondsPlanted += wholeSeconds;
+    }
 
-    final secondsPerStage = crop.growTimeSeconds ~/ crop.growthStages;
+    final secondsPerStage = (crop.growTimeSeconds / crop.growthStages).clamp(
+      1.0,
+      double.infinity,
+    );
     final targetStage = (_secondsPlanted ~/ secondsPerStage).clamp(
       0,
       crop.growthStages - 1,
@@ -173,13 +173,14 @@ class FarmPlotComponent extends PositionComponent {
     return false;
   }
 
-  /// Harvests the plot if ready. Returns the crop harvest item ID if harvested.
+  /// Harvests the plot if ready. Returns the crop id if harvested.
   String? harvest() {
     if (_state == FarmPlotState.ready) {
       final harvested = _cropId;
       _state = FarmPlotState.tilled;
       _growthStage = 0;
       _secondsPlanted = 0;
+      _growthAccumulator = 0.0;
       _secondsWatered = 0;
       _cropId = null;
       _isWatered = false;
@@ -187,9 +188,6 @@ class FarmPlotComponent extends PositionComponent {
     }
     return null;
   }
-
-  /// Returns the number of seconds this crop has been planted.
-  int get secondsPlanted => _secondsPlanted;
 
   /// Serializes this plot's state to a JSON-compatible map.
   Map<String, dynamic> toJson() {
@@ -206,117 +204,219 @@ class FarmPlotComponent extends PositionComponent {
 
   /// Restores this plot's state from a JSON-compatible map.
   void fromJson(Map<String, dynamic> json) {
-    _state = FarmPlotState.values[json['state'] as int? ?? 0];
+    final stateIdx = (json['state'] as int? ?? 0).clamp(
+      0,
+      FarmPlotState.values.length - 1,
+    );
+    _state = FarmPlotState.values[stateIdx];
     _growthStage = json['growthStage'] as int? ?? 0;
     _secondsPlanted = json['secondsPlanted'] as int? ?? 0;
+    _growthAccumulator = 0.0;
     _secondsWatered = json['secondsWatered'] as int? ?? 0;
     _cropId = json['cropId'] as String?;
     _isWatered = (json['isWatered'] as int? ?? 0) == 1;
   }
 
   @override
+  void update(double dt) {
+    super.update(dt);
+    if (_state == FarmPlotState.ready) {
+      _sparkleTimer = (_sparkleTimer + dt) % 10.0;
+    }
+  }
+
+  @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
-
-    // Plot base color depends on state and watering
     switch (_state) {
       case FarmPlotState.empty:
-        paint.color = const ui.Color(0xFF8B6B4A);
-        break;
+        _soilPaint.color = const ui.Color(0xFF8D6E4E);
       case FarmPlotState.tilled:
-        paint.color = const ui.Color(0xFF6B4A2B);
-        break;
+        _soilPaint.color = const ui.Color(0xFF6B4A2B);
       case FarmPlotState.planted:
-        paint.color = const ui.Color(0xFF5A3E1E);
-        break;
+        _soilPaint.color = const ui.Color(0xFF5A3E1E);
       case FarmPlotState.plantedWatered:
-        paint.color = const ui.Color(0xFF3E5A4E);
-        break;
+        _soilPaint.color = const ui.Color(0xFF3E5245);
       case FarmPlotState.ready:
-        paint.color = const ui.Color(0xFF4A3218);
-        break;
+        _soilPaint.color = const ui.Color(0xFF4A3218);
     }
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, plotSize, plotSize), paint);
+    final rect = ui.Rect.fromLTWH(0, 0, plotSize, plotSize);
+    final rrect = ui.RRect.fromRectAndRadius(rect, const ui.Radius.circular(3));
+    canvas.drawRRect(rrect, _soilPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(2, 1.5, plotSize - 4, 2.5),
+      _soilHighlightPaint,
+    );
+    canvas.drawRRect(rrect, _borderPaint);
 
-    // Water indicator overlay
     if (_isWatered) {
-      paint.color = const ui.Color(0x6600ACC1);
-      canvas.drawRect(ui.Rect.fromLTWH(0, 0, plotSize, plotSize), paint);
-    }
-
-    // Tilling lines
-    if (isTilled) {
-      paint.color = const ui.Color(0xFF3E2810);
-      canvas.drawLine(
-        ui.Offset(plotSize * 0.33, 0),
-        ui.Offset(plotSize * 0.33, plotSize),
-        paint..strokeWidth = 1.0,
-      );
-      canvas.drawLine(
-        ui.Offset(plotSize * 0.66, 0),
-        ui.Offset(plotSize * 0.66, plotSize),
-        paint..strokeWidth = 1.0,
-      );
-    }
-
-    // Crop growth
-    if (isPlanted) {
-      _drawCrop(canvas, paint);
-    }
-
-    // Ready indicator
-    if (_state == FarmPlotState.ready) {
-      paint.color = const ui.Color(0xFF00C853);
-      paint.style = ui.PaintingStyle.stroke;
-      paint.strokeWidth = 2.0;
+      canvas.drawRRect(rrect, _waterOverlayPaint);
       canvas.drawCircle(
-        ui.Offset(plotSize * 0.8, plotSize * 0.2),
-        plotSize * 0.15,
-        paint,
+        ui.Offset(plotSize * 0.22, plotSize * 0.26),
+        1.4,
+        _dropletPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(plotSize * 0.76, plotSize * 0.74),
+        1.4,
+        _dropletPaint,
+      );
+    }
+
+    if (isTilled) {
+      canvas.drawLine(
+        ui.Offset(plotSize * 0.33, 3),
+        ui.Offset(plotSize * 0.33, plotSize - 3),
+        _furrowPaint,
+      );
+      canvas.drawLine(
+        ui.Offset(plotSize * 0.66, 3),
+        ui.Offset(plotSize * 0.66, plotSize - 3),
+        _furrowPaint,
+      );
+    }
+
+    if (isPlanted) {
+      _drawCrop(canvas);
+    }
+
+    if (_state == FarmPlotState.ready) {
+      final pulse = 1.0 - (((_sparkleTimer % 1.2) - 0.6).abs() / 0.6);
+      final sx = plotSize * 0.79;
+      final sy = plotSize * 0.21 - pulse * 1.4;
+      canvas.drawCircle(
+        ui.Offset(sx, sy),
+        plotSize * (0.12 + 0.04 * pulse),
+        _readyRingPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(sx, sy),
+        1.7 + 0.6 * pulse,
+        _fruitAccentPaint,
       );
     }
   }
 
-  void _drawCrop(ui.Canvas canvas, ui.Paint paint) {
+  void _drawCrop(ui.Canvas canvas) {
     final centerX = plotSize / 2;
 
-    // Gentle sway animation based on growth stage
-    final sway = (_growthStage * 0.1) % 1.0;
-
-    // Stem
-    paint.color = const ui.Color(0xFF4A6741);
     canvas.drawRect(
-      ui.Rect.fromLTWH(centerX - 1, plotSize * 0.35, 2, plotSize * 0.5),
-      paint,
+      ui.Rect.fromLTWH(centerX - 1.5, plotSize * 0.38, 3, plotSize * 0.45),
+      _stemPaint,
     );
 
-    // Leaves / fruit based on stage
     if (_growthStage >= 1) {
-      paint.color = const ui.Color(0xFF7CB342);
       canvas.drawCircle(
-        ui.Offset(centerX - 4 + sway, plotSize * 0.35),
-        3.0,
-        paint,
+        ui.Offset(centerX - 5, plotSize * 0.48),
+        3.2,
+        _leafLightPaint,
       );
       canvas.drawCircle(
-        ui.Offset(centerX + 4 - sway, plotSize * 0.35),
-        3.0,
-        paint,
+        ui.Offset(centerX + 5, plotSize * 0.48),
+        3.2,
+        _leafLightPaint,
       );
     }
     if (_growthStage >= 2) {
-      paint.color = const ui.Color(0xFF4CAF50);
-      canvas.drawCircle(ui.Offset(centerX, plotSize * 0.25), 4.0, paint);
+      canvas.drawCircle(
+        ui.Offset(centerX - 3, plotSize * 0.34),
+        4.2,
+        _leafPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(centerX + 3, plotSize * 0.34),
+        4.2,
+        _leafPaint,
+      );
     }
     if (_growthStage >= 3) {
-      paint.color = const ui.Color(0xFFFFD54F);
-      canvas.drawCircle(ui.Offset(centerX, plotSize * 0.2), 5.0, paint);
+      switch (_cropId) {
+        case 'carrot':
+          _fruitPaint.color = const ui.Color(0xFFFF7043);
+          canvas.drawRRect(
+            ui.RRect.fromRectAndRadius(
+              ui.Rect.fromCenter(
+                center: ui.Offset(centerX, plotSize * 0.62),
+                width: 6.5,
+                height: 8.5,
+              ),
+              const ui.Radius.circular(3),
+            ),
+            _fruitPaint,
+          );
+        case 'tomato':
+          _fruitPaint.color = const ui.Color(0xFFE53935);
+          canvas.drawCircle(
+            ui.Offset(centerX - 4, plotSize * 0.32),
+            3.4,
+            _fruitPaint,
+          );
+          canvas.drawCircle(
+            ui.Offset(centerX + 4, plotSize * 0.36),
+            3.4,
+            _fruitPaint,
+          );
+          canvas.drawCircle(
+            ui.Offset(centerX, plotSize * 0.23),
+            3.2,
+            _fruitPaint,
+          );
+        case 'strawberry':
+          _fruitPaint.color = const ui.Color(0xFFEC407A);
+          canvas.drawCircle(
+            ui.Offset(centerX - 3.8, plotSize * 0.38),
+            2.8,
+            _fruitPaint,
+          );
+          canvas.drawCircle(
+            ui.Offset(centerX + 3.8, plotSize * 0.38),
+            2.8,
+            _fruitPaint,
+          );
+          canvas.drawCircle(
+            ui.Offset(centerX, plotSize * 0.28),
+            2.8,
+            _fruitPaint,
+          );
+        case 'potato':
+          _fruitPaint.color = const ui.Color(0xFFD7A86E);
+          canvas.drawOval(
+            ui.Rect.fromCenter(
+              center: ui.Offset(centerX - 3.5, plotSize * 0.66),
+              width: 6,
+              height: 4.5,
+            ),
+            _fruitPaint,
+          );
+          canvas.drawOval(
+            ui.Rect.fromCenter(
+              center: ui.Offset(centerX + 3.5, plotSize * 0.64),
+              width: 6,
+              height: 4.5,
+            ),
+            _fruitPaint,
+          );
+        default:
+          _fruitPaint.color = const ui.Color(0xFFF3E5F5);
+          canvas.drawCircle(
+            ui.Offset(centerX, plotSize * 0.62),
+            5.0,
+            _fruitPaint,
+          );
+          _fruitPaint.color = const ui.Color(0xFFAB47BC);
+          canvas.drawRect(
+            ui.Rect.fromCenter(
+              center: ui.Offset(centerX, plotSize * 0.56),
+              width: 7.5,
+              height: 2.5,
+            ),
+            _fruitPaint,
+          );
+      }
     }
   }
 
-  /// Returns the world-space hitbox of this plot.
   ui.Rect get hitbox =>
       ui.Rect.fromLTWH(position.x, position.y, plotSize, plotSize);
 }
@@ -324,14 +424,11 @@ class FarmPlotComponent extends PositionComponent {
 /// A collection of farm plots arranged in a grid.
 class FarmPlotGrid extends Component {
   FarmPlotGrid({
-    required int columns,
-    required int rows,
-    required double plotSize,
-    required double spacing,
-  }) : _columns = columns,
-       _rows = rows,
-       _plotSize = plotSize,
-       _spacing = spacing;
+    required this._columns,
+    required this._rows,
+    required this._plotSize,
+    required this._spacing,
+  }) : super(priority: -10);
 
   final int _columns;
   final int _rows;
@@ -340,15 +437,20 @@ class FarmPlotGrid extends Component {
 
   final List<FarmPlotComponent> _plots = <FarmPlotComponent>[];
 
-  /// All plots in the grid.
   List<FarmPlotComponent> get plots => List.unmodifiable(_plots);
 
   /// Creates the grid at [origin] in world space.
   void createGrid(ui.Offset origin) {
+    if (_plots.isNotEmpty) {
+      for (final plot in _plots) {
+        plot.removeFromParent();
+      }
+      _plots.clear();
+    }
     for (int row = 0; row < _rows; row++) {
       for (int col = 0; col < _columns; col++) {
         final plot = FarmPlotComponent(
-          plotId: 'plot_${col}_${row}',
+          plotId: 'plot_${col}_$row',
           gridX: col,
           gridY: row,
           plotSize: _plotSize,
@@ -363,7 +465,6 @@ class FarmPlotGrid extends Component {
     }
   }
 
-  /// Returns the plot at [gridX], [gridY], or null if out of range.
   FarmPlotComponent? plotAt(int gridX, int gridY) {
     if (gridX < 0 || gridX >= _columns || gridY < 0 || gridY >= _rows) {
       return null;
@@ -371,31 +472,27 @@ class FarmPlotGrid extends Component {
     return _plots[gridY * _columns + gridX];
   }
 
-  /// Returns the plot with [plotId], or null if not found.
   FarmPlotComponent? plotById(String plotId) {
-    try {
-      return _plots.firstWhere((p) => p.plotId == plotId);
-    } on StateError {
-      return null;
+    for (final p in _plots) {
+      if (p.plotId == plotId) return p;
     }
+    return null;
   }
 
-  /// Returns all solid plot hitboxes for collision.
-  List<ui.Rect> get solidHitboxes => _plots.map((p) => p.hitbox).toList();
+  /// Farm plots are walkable soil tiles (empty list returned for solids).
+  List<ui.Rect> get solidHitboxes => const <ui.Rect>[];
 
-  /// Returns all plots that are ready to harvest.
   List<FarmPlotComponent> get readyPlots =>
       _plots.where((p) => p.isReady).toList();
 
-  /// Serializes all plot states.
   List<Map<String, dynamic>> toJson() {
     return _plots.map((p) => p.toJson()).toList();
   }
 
-  /// Restores all plot states from JSON.
   void fromJson(List<dynamic> json) {
     for (final entry in json) {
-      final map = entry as Map<String, dynamic>;
+      if (entry is! Map) continue;
+      final map = Map<String, dynamic>.from(entry);
       final plotId = map['plotId'] as String?;
       if (plotId != null) {
         final plot = plotById(plotId);
@@ -407,12 +504,21 @@ class FarmPlotGrid extends Component {
   }
 
   /// Advances growth for all planted plots.
-  int advanceAllGrowth(double dt, Map<String, CropData> crops) {
+  int advanceAllGrowth(
+    double dt,
+    Map<String, CropData> crops, {
+    double seasonMultiplier = 1.0,
+    bool autoWater = false,
+  }) {
     int readyCount = 0;
     for (final plot in _plots) {
+      if (autoWater && plot.isPlanted && !plot.isWatered) {
+        plot.water();
+      }
       if (plot.isPlanted && plot.cropId != null) {
         final crop = crops[plot.cropId];
-        if (crop != null && plot.advanceGrowth(dt, crop)) {
+        if (crop != null &&
+            plot.advanceGrowth(dt, crop, seasonMultiplier: seasonMultiplier)) {
           readyCount++;
         }
       }

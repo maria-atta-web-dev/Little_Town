@@ -1,17 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../../../app/app_theme.dart';
 import '../../../features/farming/farming_system.dart';
 import '../../../features/inventory/item.dart';
 import '../../../features/player/player_model.dart';
-import 'virtual_joystick.dart';
 import 'action_buttons.dart';
+import 'virtual_joystick.dart';
 
-/// Main in-game heads-up display.
-///
-/// Shows currency, day/time, energy, movement joystick, and action buttons.
-/// Buttons mapped to features not yet implemented in this phase are shown as
-/// planned/disabled.
-class GameHUD extends StatelessWidget {
+/// Responsive in-game HUD designed to fit cleanly inside safe screen bounds
+/// on mobile displays (e.g. 360x820 logical dp on 1080x2460 @ 3x).
+class GameHUD extends StatefulWidget {
   const GameHUD({
     super.key,
     required this.coins,
@@ -33,226 +33,565 @@ class GameHUD extends StatelessWidget {
     required this.selectedTool,
     required this.seedQuantities,
     required this.feedbackMessage,
+    this.seasonLabel = 'Spring',
+    this.weatherLabel = 'Sunny',
+    this.interactionLabel,
+    this.objectiveLabel,
+    this.objectiveAngle,
+    this.interiorTitle,
+    this.onCustomize,
+    this.onSave,
   });
 
-  /// Current coin balance.
   final int coins;
-
-  /// Current in-game day.
   final int day;
-
-  /// Formatted time of day string (e.g. "06:00").
   final String timeOfDay;
-
-  /// Current energy level (0-100).
   final int energy;
+  final String seasonLabel;
+  final String weatherLabel;
+  final String? interactionLabel;
+  final String? objectiveLabel;
+  final double? objectiveAngle;
+  final String? interiorTitle;
 
-  /// Called when the joystick direction changes.
   final ValueChanged<MovementInput> onDirectionChanged;
-
   final VoidCallback onInteract;
   final VoidCallback onInventory;
   final VoidCallback onSettings;
   final VoidCallback onPause;
-
-  /// Open the quest journal.
   final VoidCallback onQuests;
-
-  /// Open the crafting screen.
   final VoidCallback onCrafting;
-
-  /// Open the cooking screen.
   final VoidCallback onCooking;
+  final VoidCallback? onCustomize;
+  final VoidCallback? onSave;
 
-  /// Select the hoe tool.
   final VoidCallback onSelectHoe;
-
-  /// Select the watering can tool.
   final VoidCallback onSelectWateringCan;
-
-  /// Select the harvest tool.
   final VoidCallback onSelectHarvest;
-
-  /// Select seeds for planting ([seedItemId]).
   final ValueChanged<String> onSelectSeed;
 
-  /// Currently selected tool.
   final SelectedTool selectedTool;
-
-  /// Seed item id -> quantity map.
   final Map<String, int> seedQuantities;
-
-  /// Current feedback message to display.
   final String feedbackMessage;
+
+  @override
+  State<GameHUD> createState() => _GameHUDState();
+}
+
+class _GameHUDState extends State<GameHUD> {
+  bool _railExpanded = true;
+
+  static const Map<String, String> _seedLabels = <String, String>{
+    'seed_turnip': 'Turnip',
+    'seed_carrot': 'Carrot',
+    'seed_tomato': 'Tomato',
+    'seed_potato': 'Potato',
+    'seed_strawberry': 'Berry',
+  };
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Column(
+          children: [
+            _buildTopBar(context),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _buildGuidanceChip()),
+                  const SizedBox(width: 8),
+                  _buildSideRail(),
+                ],
+              ),
+            ),
+            if (widget.interactionLabel != null) ...[
+              _buildInteractionPromptPill(widget.interactionLabel!),
+              const SizedBox(height: 6),
+            ],
+            _buildBottomBar(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static const Map<String, Color> _seedColors = <String, Color>{
+    'seed_turnip': Color(0xFFC58AF9),
+    'seed_carrot': Color(0xFFFF9800),
+    'seed_tomato': Color(0xFFE53935),
+    'seed_potato': Color(0xFFD7A86E),
+    'seed_strawberry': Color(0xFFF06292),
+  };
+
+  IconData _weatherIcon() {
+    switch (widget.weatherLabel.toLowerCase()) {
+      case 'cloudy':
+        return Icons.cloud;
+      case 'rainy':
+        return Icons.grain;
+      case 'stormy':
+        return Icons.thunderstorm;
+      default:
+        return Icons.wb_sunny;
+    }
+  }
+
+  Widget _buildTopBar(BuildContext context) {
+    final energyFraction = (widget.energy.clamp(0, 100)) / 100.0;
+    final energyColor = widget.energy > 35
+        ? const Color(0xFF8BC34A)
+        : (widget.energy > 15
+              ? CozyPalette.honeyBright
+              : const Color(0xFFFF7043));
+
+    return Row(
+      children: [
+        Flexible(
+          child: _buildStatChip(
+            icon: _weatherIcon(),
+            label:
+                'D${widget.day} ${widget.timeOfDay} • ${widget.seasonLabel} • ${widget.weatherLabel}',
+            color: widget.weatherLabel.toLowerCase() == 'sunny'
+                ? CozyPalette.honeyBright
+                : CozyPalette.cardCream,
+          ),
+        ),
+        const SizedBox(width: 6),
+        _buildStatChip(
+          icon: Icons.monetization_on,
+          label: '${widget.coins}',
+          color: CozyPalette.honeyBright,
+        ),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: AppTheme.cozyHudPanel(radius: 16),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bolt, color: energyColor, size: 14),
+              const SizedBox(width: 3),
+              SizedBox(
+                width: 24,
+                height: 6,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: energyFraction,
+                    backgroundColor: Colors.white12,
+                    valueColor: AlwaysStoppedAnimation<Color>(energyColor),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '${widget.energy}%',
+                style: const TextStyle(
+                  color: CozyPalette.cardCream,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGuidanceChip() {
+    if (widget.interiorTitle != null) {
+      return Align(
+        alignment: Alignment.topLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: AppTheme.cozyHudPanel(radius: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.home_rounded,
+                size: 14,
+                color: CozyPalette.honeyBright,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  widget.interiorTitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: CozyPalette.cardCream,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (widget.objectiveLabel == null || widget.objectiveLabel!.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 235),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: AppTheme.cozyHudPanel(radius: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.objectiveAngle != null)
+                Transform.rotate(
+                  angle: widget.objectiveAngle! + math.pi / 2,
+                  child: const Icon(
+                    Icons.navigation_rounded,
+                    size: 13,
+                    color: CozyPalette.honeyBright,
+                  ),
+                )
+              else
+                const Icon(
+                  Icons.flag_rounded,
+                  size: 13,
+                  color: CozyPalette.honeyBright,
+                ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  widget.objectiveLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: CozyPalette.cardCream,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInteractionPromptPill(String label) {
+    return GestureDetector(
+      onTap: widget.onInteract,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: AppTheme.cozyHudPanel(
+          radius: 999,
+          color: CozyPalette.forestGreen,
+          borderColor: CozyPalette.honeyBright,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.touch_app_rounded,
+              size: 14,
+              color: CozyPalette.honeyBright,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: CozyPalette.cardCream,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSideRail() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+      decoration: AppTheme.cozyHudPanel(radius: 14),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _buildTopBar(context),
-          const Spacer(),
-          _buildBottomBar(context),
+          InkWell(
+            onTap: () => setState(() => _railExpanded = !_railExpanded),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+              child: Icon(
+                _railExpanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.menu_rounded,
+                size: 16,
+                color: CozyPalette.honeyBright,
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 160),
+            crossFadeState: _railExpanded
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            firstChild: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildSideButton(Icons.pause, 'Pause', widget.onPause),
+                _buildSideButton(Icons.settings, 'Settings', widget.onSettings),
+                _buildSideButton(Icons.assignment, 'Quests', widget.onQuests),
+                _buildSideButton(Icons.build, 'Craft', widget.onCrafting),
+                _buildSideButton(Icons.restaurant, 'Cook', widget.onCooking),
+                if (widget.onCustomize != null)
+                  _buildSideButton(Icons.person, 'Look', widget.onCustomize!),
+                if (widget.onSave != null)
+                  _buildSideButton(Icons.save, 'Save', widget.onSave!),
+              ],
+            ),
+            secondChild: const SizedBox.shrink(),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildTopBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          _buildStatChip(
-            icon: Icons.access_time,
-            label: 'Day $day  •  $timeOfDay',
-          ),
-          const Spacer(),
-          _buildStatChip(
-            icon: Icons.monetization_on,
-            label: '$coins',
-            color: Colors.amber,
-          ),
-          const SizedBox(width: 12),
-          _buildStatChip(
-            icon: Icons.bolt,
-            label: '$energy%',
-            color: Colors.lightBlue,
-          ),
-        ],
+  Widget _buildSideButton(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: CozyPalette.cardCream),
+            const SizedBox(height: 1),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFFDAD2C0),
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildBottomBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildFeedbackBar(),
-          const SizedBox(height: 8),
-          _buildToolBar(),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              VirtualJoystick(onDirectionChanged: onDirectionChanged),
-              const Spacer(),
-              ActionButtons(
-                onInteract: onInteract,
-                onInventory: onInventory,
-                onSettings: onSettings,
-                onPause: onPause,
-              ),
-              const SizedBox(width: 8),
-              _buildIconButton(Icons.list, onQuests, 'Quests'),
-              _buildIconButton(Icons.build, onCrafting, 'Craft'),
-              _buildIconButton(Icons.restaurant, onCooking, 'Cook'),
-            ],
-          ),
-        ],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildFeedbackBar(),
+        const SizedBox(height: 6),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 160),
+          child: widget.selectedTool.type == ToolType.seeds
+              ? Padding(
+                  key: const ValueKey<String>('seed_bar_visible'),
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _buildSeedSelector(),
+                )
+              : const SizedBox.shrink(key: ValueKey<String>('seed_bar_hidden')),
+        ),
+        _buildToolBar(),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            VirtualJoystick(onDirectionChanged: widget.onDirectionChanged),
+            const Spacer(),
+            ActionButtons(
+              onInteract: widget.onInteract,
+              onInventory: widget.onInventory,
+              onSettings: widget.onSettings,
+              onPause: widget.onPause,
+            ),
+          ],
+        ),
+      ],
     );
   }
 
   Widget _buildFeedbackBar() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        feedbackMessage.isNotEmpty ? feedbackMessage : 'Ready',
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
+    final text = widget.feedbackMessage.isNotEmpty
+        ? widget.feedbackMessage
+        : 'Ready';
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 290),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: AppTheme.cozyHudPanel(radius: 999),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: CozyPalette.leafHighlight,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  layoutBuilder: (currentChild, previousChildren) {
+                    return Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [...previousChildren, ?currentChild],
+                    );
+                  },
+                  child: Text(
+                    text,
+                    key: ValueKey<String>(text),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: CozyPalette.cardCream,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildToolBar() {
-    final hasSeeds =
-        selectedTool.type == ToolType.seeds && selectedTool.seedItemId != null;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildToolButton(
-              icon: Icons.create,
-              label: 'Hoe',
-              selected: selectedTool.type == ToolType.hoe,
-              onPressed: onSelectHoe,
-            ),
-            const SizedBox(width: 6),
-            _buildToolButton(
-              icon: Icons.water_drop,
-              label: 'Water',
-              selected: selectedTool.type == ToolType.wateringCan,
-              onPressed: onSelectWateringCan,
-            ),
-            const SizedBox(width: 6),
-            _buildToolButton(
-              icon: Icons.grass,
-              label: 'Seeds',
-              selected: selectedTool.type == ToolType.seeds,
-              onPressed: _onSeedsPressed,
-            ),
-            const SizedBox(width: 6),
-            _buildToolButton(
-              icon: Icons.agriculture,
-              label: 'Harvest',
-              selected: selectedTool.type == ToolType.harvest,
-              onPressed: onSelectHarvest,
-            ),
-          ],
-        ),
-        if (hasSeeds) _buildSeedSelector(),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildToolButton(
+            icon: Icons.agriculture,
+            label: 'Hoe',
+            selected: widget.selectedTool.type == ToolType.hoe,
+            onPressed: widget.onSelectHoe,
+          ),
+          const SizedBox(width: 8),
+          _buildToolButton(
+            icon: Icons.water_drop,
+            label: 'Water',
+            selected: widget.selectedTool.type == ToolType.wateringCan,
+            onPressed: widget.onSelectWateringCan,
+          ),
+          const SizedBox(width: 8),
+          _buildToolButton(
+            icon: Icons.grass,
+            label: 'Seeds',
+            selected: widget.selectedTool.type == ToolType.seeds,
+            onPressed: _onSeedsPressed,
+          ),
+          const SizedBox(width: 8),
+          _buildToolButton(
+            icon: Icons.shopping_basket,
+            label: 'Harvest',
+            selected: widget.selectedTool.type == ToolType.harvest,
+            onPressed: widget.onSelectHarvest,
+          ),
+        ],
+      ),
     );
   }
 
   void _onSeedsPressed() {
-    if (selectedTool.type == ToolType.seeds &&
-        selectedTool.seedItemId != null) {
-      onSelectSeed(selectedTool.seedItemId!);
+    if (widget.selectedTool.type == ToolType.seeds &&
+        widget.selectedTool.seedItemId != null) {
+      widget.onSelectSeed(widget.selectedTool.seedItemId!);
+      return;
     }
+    String? fallbackSeed;
+    for (final entry in widget.seedQuantities.entries) {
+      if (entry.value > 0) {
+        fallbackSeed = entry.key;
+        break;
+      }
+    }
+    fallbackSeed ??= widget.seedQuantities.keys.isNotEmpty
+        ? widget.seedQuantities.keys.first
+        : 'seed_turnip';
+    widget.onSelectSeed(fallbackSeed);
   }
 
   Widget _buildSeedSelector() {
-    final seedId = selectedTool.seedItemId ?? '';
-    final quantity = seedQuantities[seedId] ?? 0;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.grass, color: Colors.green, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              'Seeds: $quantity',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+    final keys = widget.seedQuantities.isNotEmpty
+        ? widget.seedQuantities.keys.toList()
+        : _seedLabels.keys.toList();
+    return SizedBox(
+      height: 34,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        shrinkWrap: true,
+        itemCount: keys.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final seedId = keys[index];
+          final qty = widget.seedQuantities[seedId] ?? 0;
+          final isActive = widget.selectedTool.seedItemId == seedId;
+          final label = _seedLabels[seedId] ?? AppTheme.formatDisplayId(seedId);
+          final dotColor = _seedColors[seedId] ?? CozyPalette.meadowGreen;
+          return GestureDetector(
+            onTap: () => widget.onSelectSeed(seedId),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: AppTheme.cozyHudPanel(
+                radius: 16,
+                color: isActive
+                    ? CozyPalette.meadowGreen
+                    : CozyPalette.hudGlass,
+                borderColor: isActive
+                    ? CozyPalette.cardCream
+                    : CozyPalette.hudBorder,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white54, width: 0.8),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$label ($qty)',
+                    style: const TextStyle(
+                      color: CozyPalette.cardCream,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -267,31 +606,43 @@ class GameHUD extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: selected
-                ? Colors.green.withValues(alpha: 0.8)
-                : Colors.black.withValues(alpha: 0.4),
+          decoration: const BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.5),
-              width: 2,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x38000000),
+                blurRadius: 5,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Material(
+            color: selected ? CozyPalette.meadowGreen : CozyPalette.hudGlass,
+            shape: CircleBorder(
+              side: BorderSide(
+                color: selected ? CozyPalette.cardCream : CozyPalette.hudBorder,
+                width: selected ? 2 : 1.5,
+              ),
+            ),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(icon, color: CozyPalette.cardCream, size: 20),
+              ),
             ),
           ),
-          child: IconButton(
-            icon: Icon(icon, color: Colors.white, size: 20),
-            onPressed: onPressed,
-            tooltip: label,
-          ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.green : Colors.white,
+            color: selected ? const Color(0xFFD5F29E) : CozyPalette.cardCream,
             fontSize: 10,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            shadows: const [Shadow(color: Colors.black87, blurRadius: 3)],
           ),
         ),
       ],
@@ -301,48 +652,30 @@ class GameHUD extends StatelessWidget {
   Widget _buildStatChip({
     required IconData icon,
     required String label,
-    Color color = Colors.white,
+    Color color = CozyPalette.cardCream,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: AppTheme.cozyHudPanel(radius: 16),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+          Icon(icon, color: color, size: 14),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: CozyPalette.cardCream,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildIconButton(IconData icon, VoidCallback onPressed, String label) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          icon: Icon(icon, size: 20, color: Colors.white),
-          onPressed: onPressed,
-          constraints: const BoxConstraints(),
-          padding: const EdgeInsets.all(6),
-        ),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 10),
-        ),
-      ],
     );
   }
 }

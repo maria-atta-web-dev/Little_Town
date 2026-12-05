@@ -33,11 +33,6 @@ class SelectedTool {
 
 /// Connects farm plots, tools, inventory, and player actions into a complete
 /// farming gameplay loop.
-///
-/// The [FarmingSystem] owns the logic for tilling, planting, watering, and
-/// harvesting. It validates actions against inventory (seed availability),
-/// plot state, and player position. It does not render; rendering is handled
-/// by [FarmPlotComponent].
 class FarmingSystem {
   FarmingSystem({
     required this.grid,
@@ -50,11 +45,12 @@ class FarmingSystem {
   final InventoryFeature inventory;
   final CropRegistry cropRegistry;
   final SeedRegistry seedRegistry;
+  Map<String, CropData>? _cachedCrops;
 
   /// Currently selected tool.
   SelectedTool selectedTool = SelectedTool();
 
-  /// Selects [tool] as the active tool.
+  /// Selects [type] as the active tool.
   void selectTool(ToolType type) {
     selectedTool = SelectedTool(type: type);
   }
@@ -89,8 +85,6 @@ class FarmingSystem {
   }
 
   /// Attempts to plant seeds in the plot nearest to [worldPosition].
-  ///
-  /// Consumes one seed from inventory on success.
   FarmingActionResult plantAt(Vector2 worldPosition) {
     if (selectedTool.type != ToolType.seeds ||
         selectedTool.seedItemId == null) {
@@ -104,6 +98,9 @@ class FarmingSystem {
 
     if (!plot.isTilled) {
       return FarmingActionResult.notTilled;
+    }
+    if (plot.isPlanted) {
+      return FarmingActionResult.invalidState;
     }
 
     final seedItemId = selectedTool.seedItemId!;
@@ -145,8 +142,6 @@ class FarmingSystem {
   }
 
   /// Attempts to harvest the plot nearest to [worldPosition].
-  ///
-  /// Adds the harvested crop to inventory on success.
   FarmingActionResult harvestAt(Vector2 worldPosition) {
     if (selectedTool.type != ToolType.harvest) {
       return FarmingActionResult.wrongTool;
@@ -175,6 +170,13 @@ class FarmingSystem {
     return FarmingActionResult.success;
   }
 
+  /// Returns whether [worldPosition] is within range of any farm plot.
+  bool isNearPlot(Vector2 worldPosition) => _plotAt(worldPosition) != null;
+
+  /// Returns the plot nearest to [worldPosition] within interaction range.
+  FarmPlotComponent? nearestPlot(Vector2 worldPosition) =>
+      _plotAt(worldPosition);
+
   /// Returns a human-readable message for [result].
   String messageFor(FarmingActionResult result) {
     switch (result) {
@@ -200,37 +202,39 @@ class FarmingSystem {
   }
 
   /// Advances growth for all plots by [dt] seconds.
-  void advanceGrowth(double dt) {
-    final crops = <String, CropData>{};
-    for (final crop in cropRegistry.allCrops) {
-      crops[crop.id] = crop;
-    }
-    grid.advanceAllGrowth(dt, crops);
+  void advanceGrowth(
+    double dt, {
+    double seasonMultiplier = 1.0,
+    bool autoWater = false,
+  }) {
+    _cachedCrops ??= <String, CropData>{
+      for (final crop in cropRegistry.allCrops) crop.id: crop,
+    };
+    grid.advanceAllGrowth(
+      dt,
+      _cachedCrops!,
+      seasonMultiplier: seasonMultiplier,
+      autoWater: autoWater,
+    );
   }
 
   FarmPlotComponent? _plotAt(Vector2 worldPosition) {
-    // Check plots first (they are the primary interactable farm objects)
+    FarmPlotComponent? nearest;
+    var bestDist = 42.0;
     for (final plot in grid.plots) {
-      final hitbox = plot.hitbox;
-      final center = hitbox.center;
-      final diff = Vector2(
-        center.dx - worldPosition.x,
-        center.dy - worldPosition.y,
-      );
-      if (diff.length <= 32.0) {
-        return plot;
+      final center = plot.hitbox.center;
+      final dx = center.dx - worldPosition.x;
+      final dy = center.dy - worldPosition.y;
+      final dist = Vector2(dx, dy).length;
+      if (dist <= bestDist) {
+        bestDist = dist;
+        nearest = plot;
       }
     }
-    return null;
+    return nearest;
   }
 
-  /// Serializes all plot states for saving.
-  List<Map<String, dynamic>> toJson() {
-    return grid.toJson();
-  }
+  List<Map<String, dynamic>> toJson() => grid.toJson();
 
-  /// Restores all plot states from saved JSON.
-  void fromJson(List<dynamic> json) {
-    grid.fromJson(json);
-  }
+  void fromJson(List<dynamic> json) => grid.fromJson(json);
 }

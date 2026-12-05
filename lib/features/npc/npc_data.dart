@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:vector_math/vector_math.dart';
 
 /// Role or occupation of an NPC in the town.
@@ -7,10 +9,6 @@ enum NPCRole { shopkeeper, farmer, gardener, fisher, carpenter, resident }
 enum NPCPersonality { cheerful, gruff, gentle, curious, calm, energetic }
 
 /// A single entry in an NPC's daily schedule.
-///
-/// [startSecond] and [endSecond] define the time window in seconds-of-day.
-/// [location] is the world position the NPC moves to during this window.
-/// [action] describes what the NPC does at that location.
 class ScheduleEntry {
   const ScheduleEntry({
     required this.startSecond,
@@ -22,7 +20,7 @@ class ScheduleEntry {
   /// Start of the time window in seconds of day (0 = midnight).
   final int startSecond;
 
-  /// End of the time window in seconds of day.
+  /// End of the time window in seconds of day. May exceed 86400 for overnight.
   final int endSecond;
 
   /// World position for this schedule entry.
@@ -31,9 +29,16 @@ class ScheduleEntry {
   /// Action the NPC performs at this location.
   final String action;
 
-  /// Whether [secondsOfDay] falls within this entry's time window.
+  /// Whether [secondsOfDay] falls within this entry's time window, including
+  /// overnight ranges where [endSecond] > 86400.
   bool contains(int secondsOfDay) {
-    return secondsOfDay >= startSecond && secondsOfDay < endSecond;
+    if (secondsOfDay >= startSecond && secondsOfDay < endSecond) {
+      return true;
+    }
+    if (endSecond > 86400 && secondsOfDay < endSecond - 86400) {
+      return true;
+    }
+    return false;
   }
 }
 
@@ -48,6 +53,7 @@ class NPCData {
     required this.preferredLocation,
     required this.schedule,
     required this.dialogue,
+    this.assignedArea,
     this.giftPreferences = const <String, int>{},
     this.introDialogue = '',
   });
@@ -64,11 +70,14 @@ class NPCData {
   /// Personality affecting dialogue tone.
   final NPCPersonality personality;
 
-  /// World position of the NPC's home.
+  /// World position outside the NPC's home entrance.
   final Vector2 homeLocation;
 
-  /// World position where the NPC prefers to spend time.
+  /// World position where the NPC prefers to spend daytime hours.
   final Vector2 preferredLocation;
+
+  /// Valid movement boundary rectangle keeping the NPC in its assigned area.
+  final ui.Rect? assignedArea;
 
   /// Daily schedule entries ordered by time.
   final List<ScheduleEntry> schedule;
@@ -76,7 +85,7 @@ class NPCData {
   /// Dialogue lines keyed by context.
   final Map<String, List<String>> dialogue;
 
-  /// Item id -> friendship change for gifts (positive or negative).
+  /// Item id -> friendship change for gifts.
   final Map<String, int> giftPreferences;
 
   /// Dialogue shown when first meeting the NPC.
@@ -119,7 +128,6 @@ class NPCFriendship {
     return 0;
   }
 
-  /// Serializes to a JSON-compatible map.
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'npcId': npcId,
@@ -130,7 +138,6 @@ class NPCFriendship {
     };
   }
 
-  /// Deserializes from a JSON-compatible map.
   factory NPCFriendship.fromJson(Map<String, dynamic> json) {
     return NPCFriendship(
       npcId: json['npcId'] as String? ?? '',
@@ -164,16 +171,10 @@ class DialogueLine {
     this.context = 'general',
   });
 
-  /// The spoken text.
   final String text;
-
-  /// Minimum friendship level required to hear this line.
   final int friendshipMin;
-
-  /// Context tag (e.g. 'greeting', 'farewell', 'gift_response').
   final String context;
 
-  /// Whether this line is available at [friendshipLevel].
   bool isAvailable(int friendshipLevel) => friendshipLevel >= friendshipMin;
 }
 
@@ -191,7 +192,6 @@ class DialogueNode {
   final List<DialogueChoice> choices;
   final bool isEnd;
 
-  /// Returns lines available at [friendshipLevel], in order.
   List<DialogueLine> availableLines(int friendshipLevel) {
     return lines.where((l) => l.isAvailable(friendshipLevel)).toList();
   }
@@ -233,65 +233,74 @@ class NPCRegistry {
   }
 }
 
-/// Creates the default NPC registry with 6 original villagers.
+/// Creates the default NPC registry with 6 villagers placed on valid town and
+/// cottage locations outside player crop plots and animal enclosures.
 NPCRegistry createDefaultNPCRegistry() {
   final registry = NPCRegistry();
 
-  // 1. General store owner
+  // 1. Mara — General store owner & Mayor (Storefront & Town Square)
   registry.register(
     NPCData(
       id: 'npc_mayor_mara',
       name: 'Mara',
       role: NPCRole.shopkeeper,
       personality: NPCPersonality.cheerful,
-      homeLocation: Vector2(720, 180),
-      preferredLocation: Vector2(550, 230),
+      homeLocation: Vector2(745, 226),
+      preferredLocation: Vector2(597, 244),
+      assignedArea: const ui.Rect.fromLTWH(525, 226, 260, 54),
       schedule: [
         ScheduleEntry(
           startSecond: 6 * 3600,
           endSecond: 12 * 3600,
-          location: Vector2(550, 230),
+          location: Vector2(597, 244),
           action: 'tending_shop',
         ),
         ScheduleEntry(
           startSecond: 12 * 3600,
           endSecond: 14 * 3600,
-          location: Vector2(620, 260),
+          location: Vector2(648, 250),
           action: 'lunch_break',
         ),
         ScheduleEntry(
           startSecond: 14 * 3600,
           endSecond: 18 * 3600,
-          location: Vector2(550, 230),
+          location: Vector2(597, 244),
           action: 'tending_shop',
         ),
         ScheduleEntry(
           startSecond: 18 * 3600,
           endSecond: 22 * 3600,
-          location: Vector2(720, 180),
+          location: Vector2(745, 226),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 22 * 3600,
           endSecond: 6 * 3600 + 86400,
-          location: Vector2(720, 180),
+          location: Vector2(745, 226),
           action: 'sleeping',
         ),
       ],
       dialogue: {
         'greeting': [
-          'Welcome to the General Store! Need anything today?',
-          'Good to see you, neighbor. Fresh seeds just came in.',
-          "Mara smiles warmly. 'How's the farm coming along?'",
+          'Hello! Welcome to our little town!',
+          'Good to see you, neighbor! Fresh seeds are ready in the store.',
+          'How is your cozy farm coming along today?',
+        ],
+        'how_are_you': [
+          'I am feeling wonderful! The sunshine makes everyone smile.',
+          'Business is lively today—folks love fresh farm produce!',
+        ],
+        'help': [
+          'If you grow crops or collect fresh eggs, you can sell them or share gifts with neighbors!',
+          'Step up to the General Store door anytime you need seeds or snacks.',
         ],
         'farewell': [
           'Come back anytime!',
-          'Have a great day on the farm.',
-          'Safe travels home.',
+          'Have a bright, happy day on the farm!',
         ],
         'gift_response': [
-          "Mara's eyes light up. 'Thank you, this is wonderful!'",
-          'Mara nods appreciatively. "I can use this."',
+          'Thank you so much! This is wonderful!',
+          'How thoughtful of you—I love it!',
         ],
       },
       giftPreferences: {
@@ -299,69 +308,74 @@ NPCRegistry createDefaultNPCRegistry() {
         'material_stone': 5,
         'food_bread': 10,
         'food_apple': 15,
+        'animal_product_egg': 12,
         'craft_fertilizer': 8,
       },
-      introDialogue:
-          "Hello! I'm Mara, the general store owner. "
-          "Everything you need for your farm is right here.",
+      introDialogue: "Hello! I'm Mara, Mayor and General Store owner. Everything you need for your farm is right here!",
     ),
   );
 
-  // 2. Farmer
+  // 2. Tom — Friendly neighboring farmer (stays in his cottage yard & north lane,
+  // strictly outside the player's crop plots)
   registry.register(
     NPCData(
       id: 'npc_farmer_tom',
       name: 'Tom',
       role: NPCRole.farmer,
       personality: NPCPersonality.calm,
-      homeLocation: Vector2(120, 420),
-      preferredLocation: Vector2(300, 500),
+      homeLocation: Vector2(99, 410),
+      preferredLocation: Vector2(176, 422),
+      assignedArea: const ui.Rect.fromLTWH(55, 396, 195, 52),
       schedule: [
         ScheduleEntry(
           startSecond: 5 * 3600,
           endSecond: 11 * 3600,
-          location: Vector2(300, 500),
-          action: 'tending_fields',
+          location: Vector2(176, 422),
+          action: 'tending_yard',
         ),
         ScheduleEntry(
           startSecond: 11 * 3600,
           endSecond: 12 * 3600,
-          location: Vector2(120, 420),
+          location: Vector2(99, 410),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 12 * 3600,
           endSecond: 16 * 3600,
-          location: Vector2(300, 500),
-          action: 'tending_fields',
+          location: Vector2(176, 422),
+          action: 'tending_yard',
         ),
         ScheduleEntry(
           startSecond: 16 * 3600,
           endSecond: 20 * 3600,
-          location: Vector2(120, 420),
+          location: Vector2(99, 410),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 20 * 3600,
           endSecond: 5 * 3600 + 86400,
-          location: Vector2(120, 420),
+          location: Vector2(99, 410),
           action: 'sleeping',
         ),
       ],
       dialogue: {
         'greeting': [
-          'Morning! The soil looks good today.',
-          'A good harvest starts with good soil.',
-          "Tom wipes his hands on his apron. 'What are you planting?'",
+          'Morning, neighbor! Your soil looks rich and ready today.',
+          'A good harvest starts with careful watering!',
+          'Look at those tidy rows in your garden!',
         ],
-        'farewell': [
-          'Happy farming!',
-          'See you in the fields.',
-          'Take care of those crops.',
+        'how_are_you': [
+          'Doing great! Enjoying the fresh country breeze from my porch.',
+          'Nice and peaceful out here today.',
         ],
+        'help': [
+          'Use the Hoe to till soil, plant Seeds, and Water them so they grow faster!',
+          'Remember to feed your chickens, sheep, and cow using the feeding stations!',
+        ],
+        'farewell': ['Happy farming!', 'See you around the neighborhood!'],
         'gift_response': [
-          "Tom nods. 'Good quality seeds. These will grow well.'",
-          "Tom smiles. 'I appreciate that, friend.'",
+          'Good quality supplies! Thank you, friend.',
+          'I really appreciate that, neighbor!',
         ],
       },
       giftPreferences: {
@@ -371,67 +385,73 @@ NPCRegistry createDefaultNPCRegistry() {
         'craft_fertilizer': 12,
         'material_wood': 3,
       },
-      introDialogue:
-          "I'm Tom. I've been farming these fields for years. "
-          "The land here is good if you treat it right.",
+      introDialogue: "I'm Tom, your neighbor across the lane! Let me know if you want farming tips.",
     ),
   );
 
-  // 3. Town gardener
+  // 3. Elsa — Town gardener (Community Garden & her front yard)
   registry.register(
     NPCData(
       id: 'npc_gardener_elsa',
       name: 'Elsa',
       role: NPCRole.gardener,
       personality: NPCPersonality.gentle,
-      homeLocation: Vector2(700, 420),
-      preferredLocation: Vector2(650, 380),
+      homeLocation: Vector2(747, 556),
+      preferredLocation: Vector2(676, 402),
+      assignedArea: const ui.Rect.fromLTWH(645, 355, 165, 215),
       schedule: [
         ScheduleEntry(
           startSecond: 7 * 3600,
           endSecond: 11 * 3600,
-          location: Vector2(650, 380),
+          location: Vector2(676, 402),
           action: 'watering_garden',
         ),
         ScheduleEntry(
           startSecond: 11 * 3600,
           endSecond: 12 * 3600,
-          location: Vector2(700, 420),
+          location: Vector2(747, 556),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 12 * 3600,
           endSecond: 15 * 3600,
-          location: Vector2(650, 380),
+          location: Vector2(676, 402),
           action: 'watering_garden',
         ),
         ScheduleEntry(
           startSecond: 15 * 3600,
           endSecond: 19 * 3600,
-          location: Vector2(700, 420),
+          location: Vector2(747, 556),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 19 * 3600,
           endSecond: 7 * 3600 + 86400,
-          location: Vector2(700, 420),
+          location: Vector2(747, 556),
           action: 'sleeping',
         ),
       ],
       dialogue: {
         'greeting': [
-          'The flowers are blooming beautifully today.',
-          "Elsa gently touches a petal. 'Nature is patient.'",
-          'Would you like to see the community garden?',
+          'The flowers in the community garden are blooming brightly!',
+          'Hello, friend! Every little sprout has a cheerful story.',
+          'Isn’t the garden air lovely today?',
+        ],
+        'how_are_you': [
+          'So relaxed! Watching butterflies among the blossoms always cheers me up.',
+          'I feel peaceful and happy tending the flowers.',
+        ],
+        'help': [
+          'Watering your crops each day helps them grow much faster!',
+          'Plant fiber makes great feed for your farm animals too.',
         ],
         'farewell': [
-          'Enjoy the garden.',
-          'Take a moment to smell the flowers.',
-          'Peace be with you.',
+          'Enjoy the sunshine and flowers!',
+          'See you soon, neighbor.',
         ],
         'gift_response': [
-          "Elsa's eyes soften. 'How thoughtful of you.'",
-          'Elsa holds the gift carefully. "Thank you."',
+          'How thoughtful of you! Thank you kindly.',
+          'What a lovely gift!',
         ],
       },
       giftPreferences: {
@@ -439,132 +459,140 @@ NPCRegistry createDefaultNPCRegistry() {
         'material_fiber': 5,
         'craft_fertilizer': 8,
         'material_stone': 3,
+        'animal_product_milk': 10,
       },
       introDialogue:
-          "I'm Elsa. I tend the community garden. "
-          "Every plant has a story if you listen.",
+          "I'm Elsa! I look after the town's community flower garden.",
     ),
   );
 
-  // 4. Fisher
+  // 4. Leo — Town fisher (Pond bank & his house front)
   registry.register(
     NPCData(
       id: 'npc_fisher_leo',
       name: 'Leo',
       role: NPCRole.fisher,
       personality: NPCPersonality.curious,
-      homeLocation: Vector2(500, 480),
-      preferredLocation: Vector2(500, 460),
+      homeLocation: Vector2(592, 608),
+      preferredLocation: Vector2(522, 448),
+      assignedArea: const ui.Rect.fromLTWH(510, 408, 142, 214),
       schedule: [
         ScheduleEntry(
           startSecond: 6 * 3600,
           endSecond: 10 * 3600,
-          location: Vector2(500, 460),
+          location: Vector2(522, 448),
           action: 'fishing',
         ),
         ScheduleEntry(
           startSecond: 10 * 3600,
           endSecond: 11 * 3600,
-          location: Vector2(500, 480),
+          location: Vector2(592, 608),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 14 * 3600,
           endSecond: 17 * 3600,
-          location: Vector2(500, 460),
+          location: Vector2(522, 448),
           action: 'fishing',
         ),
         ScheduleEntry(
           startSecond: 17 * 3600,
           endSecond: 21 * 3600,
-          location: Vector2(500, 480),
+          location: Vector2(592, 608),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 21 * 3600,
           endSecond: 6 * 3600 + 86400,
-          location: Vector2(500, 480),
+          location: Vector2(592, 608),
           action: 'sleeping',
         ),
       ],
       dialogue: {
         'greeting': [
-          'The pond is quiet this morning. Good for fishing.',
-          "Leo holds up his rod. 'Caught anything yet?'",
-          'The water always has something to teach us.',
+          'Hey there! The pond ripples look great for fishing today.',
+          'Caught any minnows or carp yet?',
+          'The water is calm and clear by the wooden bridge!',
         ],
-        'farewell': [
-          'Tight lines!',
-          'May the fish be with you.',
-          'Come by the pond sometime.',
+        'how_are_you': [
+          'Feeling patient and cheerful—just waiting for a big nibble!',
+          'Couldn’t be better by the lakeside!',
         ],
+        'help': [
+          'Stand right beside the pond and tap Interact to cast your fishing line!',
+          'When you see a bite, tap Reel Now before it swims away.',
+        ],
+        'farewell': ['Tight lines, friend!', 'Come fish by the pond anytime!'],
         'gift_response': [
-          "Leo grins. 'Is that for me? Thanks!'",
-          "Leo nods. 'I'll put this to good use.'",
+          'Is that for me? Thanks a bunch!',
+          'Awesome! I will put this to good use.',
         ],
       },
       giftPreferences: {'material_wood': 5, 'food_bread': 8, 'food_apple': 6},
-      introDialogue:
-          "I'm Leo. I spend my mornings by the pond. "
-          "The fish here are shy but plentiful.",
+      introDialogue: "I'm Leo! You can usually find me relaxing near the pond.",
     ),
   );
 
-  // 5. Carpenter
+  // 5. Sam — Town carpenter (East plaza & his workshop house)
   registry.register(
     NPCData(
       id: 'npc_carpenter_sam',
       name: 'Sam',
       role: NPCRole.carpenter,
       personality: NPCPersonality.gruff,
-      homeLocation: Vector2(780, 380),
-      preferredLocation: Vector2(760, 300),
+      homeLocation: Vector2(842, 398),
+      preferredLocation: Vector2(766, 306),
+      assignedArea: const ui.Rect.fromLTWH(735, 254, 165, 162),
       schedule: [
         ScheduleEntry(
           startSecond: 7 * 3600,
           endSecond: 12 * 3600,
-          location: Vector2(760, 300),
+          location: Vector2(766, 306),
           action: 'working_bench',
         ),
         ScheduleEntry(
           startSecond: 12 * 3600,
           endSecond: 13 * 3600,
-          location: Vector2(780, 380),
+          location: Vector2(842, 398),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 13 * 3600,
           endSecond: 17 * 3600,
-          location: Vector2(760, 300),
+          location: Vector2(766, 306),
           action: 'working_bench',
         ),
         ScheduleEntry(
           startSecond: 17 * 3600,
           endSecond: 20 * 3600,
-          location: Vector2(780, 380),
+          location: Vector2(842, 398),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 20 * 3600,
           endSecond: 7 * 3600 + 86400,
-          location: Vector2(780, 380),
+          location: Vector2(842, 398),
           action: 'sleeping',
         ),
       ],
       dialogue: {
         'greeting': [
-          "Move along if you're not buying lumber.",
-          "Sam nods curtly. 'What do you want?'",
-          'Good wood is hard to find. I know where to get it.',
+          'Good day! Those animal fences look sturdy and neat.',
+          'Solid timber keeps a whole farm running smoothly.',
+          'Building anything new today, neighbor?',
         ],
-        'farewell': [
-          "Don't waste my time.",
-          'Come back when you need something.',
-          'Hmph.',
+        'how_are_you': [
+          'Busy crafting, just the way I like it!',
+          'Tired hands, happy heart—plenty of good woodwork done.',
         ],
+        'help': [
+          'Open Craft from the side menu to turn wood and fiber into fences or signs!',
+          'You can open enclosure gates by walking up to them and tapping Interact.',
+        ],
+        'farewell': ['Keep building strong!', 'Catch you later, neighbor.'],
         'gift_response': [
-          "Sam grunts. 'Not bad. I can use this.'",
-          "Sam doesn't smile, but he takes the gift.",
+          'Hey, sturdy materials! Thanks!',
+          'Sam smiles warmly. "Much obliged!"',
         ],
       },
       giftPreferences: {
@@ -573,66 +601,70 @@ NPCRegistry createDefaultNPCRegistry() {
         'material_fiber': 3,
       },
       introDialogue:
-          "I'm Sam. I build things. "
-          "If it's made of wood or stone, I probably made it.",
+          "I'm Sam, the town carpenter. I helped build the barn and fences!",
     ),
   );
 
-  // 6. Friendly town resident
+  // 6. Luna — Friendly neighbor (Town plaza & her cottage)
   registry.register(
     NPCData(
       id: 'npc_resident_luna',
       name: 'Luna',
       role: NPCRole.resident,
       personality: NPCPersonality.energetic,
-      homeLocation: Vector2(620, 320),
-      preferredLocation: Vector2(680, 280),
+      homeLocation: Vector2(657, 360),
+      preferredLocation: Vector2(582, 308),
+      assignedArea: const ui.Rect.fromLTWH(532, 236, 190, 134),
       schedule: [
         ScheduleEntry(
           startSecond: 8 * 3600,
           endSecond: 11 * 3600,
-          location: Vector2(680, 280),
+          location: Vector2(582, 308),
           action: 'walking_town',
         ),
         ScheduleEntry(
           startSecond: 11 * 3600,
           endSecond: 12 * 3600,
-          location: Vector2(620, 320),
+          location: Vector2(657, 360),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 13 * 3600,
           endSecond: 16 * 3600,
-          location: Vector2(680, 280),
+          location: Vector2(685, 254),
           action: 'walking_town',
         ),
         ScheduleEntry(
           startSecond: 16 * 3600,
           endSecond: 20 * 3600,
-          location: Vector2(620, 320),
+          location: Vector2(657, 360),
           action: 'at_home',
         ),
         ScheduleEntry(
           startSecond: 20 * 3600,
           endSecond: 8 * 3600 + 86400,
-          location: Vector2(620, 320),
+          location: Vector2(657, 360),
           action: 'sleeping',
         ),
       ],
       dialogue: {
         'greeting': [
-          "Hi! I'm Luna! Isn't the town lovely?",
-          "Luna waves enthusiastically. 'Have you met everyone yet?'",
-          'There is always something new happening in town!',
+          "Hi! I'm Luna! Isn't our neighborhood so cozy?",
+          'Have you visited the chickens, sheep, and cow today?',
+          'Every corner of town has something fun to explore!',
         ],
-        'farewell': [
-          'Bye bye! See you later!',
-          'Luna skips away cheerfully.',
-          'Catch you around!',
+        'how_are_you': [
+          'Super happy! I love walking along the sunny town paths!',
+          'Full of energy and excited to say hi!',
         ],
+        'help': [
+          'Check your Quest Journal on the right menu for fun town missions!',
+          'Each house has a front door you can walk inside and explore!',
+        ],
+        'farewell': ['Bye bye! See you later!', 'Have a wonderful adventure!'],
         'gift_response': [
-          "Luna claps her hands. 'Yay, a present for me!'",
-          "Luna hugs the gift. 'You're the best!'",
+          'Yay, a present for me! Thank you!',
+          "You're the nicest neighbor ever!",
         ],
       },
       giftPreferences: {
@@ -640,10 +672,10 @@ NPCRegistry createDefaultNPCRegistry() {
         'food_bread': 8,
         'special_lucky_coin': 20,
         'material_fiber': 4,
+        'animal_product_wool': 14,
       },
       introDialogue:
-          "Hi! I'm Luna. I love exploring town and meeting "
-          "new people. You're new here, right?",
+          "Hi! I'm Luna! I love exploring town and meeting friendly neighbors.",
     ),
   );
 

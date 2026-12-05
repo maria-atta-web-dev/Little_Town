@@ -1,7 +1,6 @@
 library;
 
 import 'package:my_little_town/core/errors/exceptions.dart';
-import 'package:my_little_town/data/models/player_save.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/quests/quest_data.dart';
@@ -66,18 +65,27 @@ abstract class QuestFeature {
 /// Concrete implementation of [QuestFeature].
 class QuestFeatureImpl implements QuestFeature {
   QuestFeatureImpl({
-    required QuestRegistry registry,
-    required InventoryFeature inventory,
-    required EconomyFeature economy,
-  }) : _registry = registry,
-       _inventory = inventory,
-       _economy = economy;
+    required this._registry,
+    required this._inventory,
+    required this._economy,
+  });
 
   final QuestRegistry _registry;
   final InventoryFeature _inventory;
   final EconomyFeature _economy;
 
   final Map<String, QuestState> _states = <String, QuestState>{};
+
+  /// Initializes quest states for all registered quests, unlocking starter quests.
+  void initializeStarterQuests() {
+    for (final quest in _registry.allQuests) {
+      final current = stateFor(quest.id);
+      if (current.status == QuestStatus.locked &&
+          quest.id != 'quest_watering_wisdom') {
+        _states[quest.id] = current.copyWith(status: QuestStatus.available);
+      }
+    }
+  }
 
   @override
   QuestRegistry get registry => _registry;

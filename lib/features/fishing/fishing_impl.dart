@@ -58,12 +58,10 @@ abstract class FishingFeature {
 /// Concrete implementation of [FishingFeature].
 class FishingFeatureImpl implements FishingFeature {
   FishingFeatureImpl({
-    required FishingRegistry registry,
-    required InventoryFeature inventory,
-    required EconomyFeature economy,
-  }) : _registry = registry,
-       _inventory = inventory,
-       _economy = economy;
+    required this._registry,
+    required this._inventory,
+    required this._economy,
+  });
 
   final FishingRegistry _registry;
   final InventoryFeature _inventory;
@@ -233,7 +231,6 @@ class FishingFeatureImpl implements FishingFeature {
     _hookedFish = null;
 
     if (success) {
-      _fishCaughtCount++;
       addCatch(fish);
       return FishCatchResult(
         success: true,

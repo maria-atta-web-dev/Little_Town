@@ -11,12 +11,10 @@ import 'shop.dart';
 class ShopFeatureImpl implements ShopFeature {
   ShopFeatureImpl({
     required this.shopName,
-    required EconomyFeature economy,
-    required InventoryFeature inventory,
-    required ItemRegistry itemRegistry,
-  }) : _economy = economy,
-       _inventory = inventory,
-       _itemRegistry = itemRegistry;
+    required this._economy,
+    required this._inventory,
+    required this._itemRegistry,
+  });
 
   @override
   final String shopName;

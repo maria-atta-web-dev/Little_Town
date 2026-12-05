@@ -1,85 +1,139 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flame/game.dart';
-import 'package:vector_math/vector_math.dart';
+import 'package:flutter/material.dart';
 
-import 'package:my_little_town/game/my_little_town_game.dart';
-import 'package:my_little_town/game/world/game_world.dart';
-import 'package:my_little_town/features/player/player_model.dart';
-import 'package:my_little_town/features/farming/farming_system.dart';
-import 'package:my_little_town/features/inventory/inventory.dart';
+import 'package:my_little_town/app/app_router.dart';
+import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/core/constants/app_constants.dart';
+import 'package:my_little_town/core/errors/error_handler.dart';
+import 'package:my_little_town/core/services/service_locator.dart';
+import 'package:my_little_town/data/repositories/player_save_repository.dart';
+import 'package:my_little_town/data/synchronization/save_synchronizer.dart';
+import 'package:my_little_town/features/animals/animals.dart';
+import 'package:my_little_town/features/character_customization/character_customization.dart';
+import 'package:my_little_town/features/cooking/cooking.dart';
+import 'package:my_little_town/features/crafting/crafting.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/economy/selling.dart';
-import 'package:my_little_town/features/shop/shop.dart';
+import 'package:my_little_town/features/farming/building_interior.dart';
+import 'package:my_little_town/features/farming/environment.dart';
+import 'package:my_little_town/features/farming/farming_system.dart';
+import 'package:my_little_town/features/fishing/fishing.dart';
+import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/npc/npc.dart';
-import 'package:my_little_town/features/animals/animals.dart';
-import 'package:my_little_town/features/crafting/crafting.dart';
-import 'package:my_little_town/features/cooking/cooking.dart';
-import 'package:my_little_town/core/services/service_locator.dart';
+import 'package:my_little_town/features/player/player_model.dart';
 import 'package:my_little_town/features/quests/quests.dart';
 import 'package:my_little_town/features/settings/settings.dart';
+import 'package:my_little_town/features/shop/shop.dart';
+import 'package:my_little_town/game/my_little_town_game.dart';
+import 'package:my_little_town/game/world/game_world.dart';
 import 'package:my_little_town/presentation/screens/settings_screen.dart';
 
-import 'widgets/game_hud.dart';
-import 'inventory_screen/inventory_screen.dart';
-import 'shop_screen/shop_screen.dart';
-import 'quest_screen/quest_screen.dart';
-import 'crafting_screen/crafting_screen.dart';
 import 'cooking_screen/cooking_screen.dart';
+import 'crafting_screen/crafting_screen.dart';
+import 'inventory_screen/inventory_screen.dart';
+import 'quest_screen/quest_screen.dart';
+import 'shop_screen/shop_screen.dart';
+import 'widgets/game_hud.dart';
 
-/// Phase 5 game screen hosting the Flame game with NPC, animal, and
-/// interaction systems.
-///
-/// The Flame game renders the world, player, farm plots, NPCs, and animals.
-/// Flutter widgets on top provide touch controls, tool selection, and
-/// feedback. Interacting with NPCs opens a dialogue dialog; interacting with
-/// animals opens a care/collection dialog.
+/// Main gameplay screen hosting the Flame game world, responsive HUD,
+/// interactions, and save/load lifecycle management.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key});
+  const GameScreen({super.key, this.loadExistingSave = true});
+
+  final bool loadExistingSave;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> {
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   late final MyLittleTownGame _game = MyLittleTownGame();
-
-  final int _energy = 100;
   String _feedbackMessage = 'Welcome to your farm!';
-  String? _dialogueNpcId;
+  bool _dialogOpen = false;
+  bool _doorTransitioning = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _restoreSaveIfRequested();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveGameState();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _saveGameState();
+    }
+  }
+
+  Future<void> _restoreSaveIfRequested() async {
+    _world.initialize();
+    if (!widget.loadExistingSave) {
+      return;
+    }
+    try {
+      final repo = ServiceLocator.instance.singleton<PlayerSaveRepository>();
+      final save = await repo.load();
+      if (save != null && mounted) {
+        _world.applyPlayerSave(save);
+      }
+    } catch (_) {
+      // Continue with fresh initialized world if repository unavailable.
+    }
+  }
+
+  Future<void> _saveGameState({bool showFeedback = false}) async {
+    try {
+      final repo = ServiceLocator.instance.singleton<PlayerSaveRepository>();
+      final save = _world.toPlayerSave(playerId: kDefaultPlayerId);
+      await repo.save(save);
+      try {
+        final synchronizer = ServiceLocator.instance
+            .singleton<SaveSynchronizer>();
+        await synchronizer.synchronize(save);
+      } catch (_) {
+        // Offline or unconfigured cloud sync stays local safely.
+      }
+      if (showFeedback && mounted) {
+        _setFeedback('Game saved!');
+      }
+    } catch (_) {
+      // Non-fatal in isolated widget tests without registered repository.
+    }
   }
 
   GameWorld get _world => _game.world as GameWorld;
-
   FarmingSystem get _farming => _world.farmingSystem;
-
   InventoryFeature get _inventory => _world.inventory;
-
   EconomyFeature get _economy => _world.economy;
-
   SellingFeature get _selling => _world.selling;
-
   ShopFeature get _shop => _world.shop;
-
   NpcFeatureImpl get _npcFeature => _world.npcFeature;
-
   DialogueSystem get _dialogue => _world.dialogueSystem;
-
   AnimalsFeatureImpl get _animals => _world.animalsFeature;
-
   QuestFeatureImpl get _questFeature => _world.questFeature;
-
   CraftingFeatureImpl get _craftingFeature => _world.craftingFeature;
-
   CookingFeatureImpl get _cookingFeature => _world.cookingFeature;
+  FishingFeatureImpl get _fishingFeature => _world.fishingFeature;
 
-  PersistedSettingsFeature get _settings =>
-      ServiceLocator.instance.singleton<PersistedSettingsFeature>();
+  PersistedSettingsFeature? get _settingsOrNull {
+    try {
+      return ServiceLocator.instance.singleton<PersistedSettingsFeature>();
+    } catch (_) {
+      return null;
+    }
+  }
 
   String _formatTimeOfDay(int secondsOfDay) {
     final hours = (secondsOfDay ~/ 3600) % 24;
@@ -96,13 +150,37 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onDirectionChanged(MovementInput input) {
-    _world.playerFeature.applyInput(input, 1 / 60);
+    _world.setMovementInput(input);
   }
 
   void _onInteract() {
+    if (_dialogOpen) return;
     final worldPos = _world.playerFeature.movementController.position;
 
-    // Check for NPC interaction first
+    if (_world.isInsideBuilding) {
+      final station = _world.nearestInteriorStation(worldPos);
+      if (station == null) {
+        _setFeedback('Walk to the bed, counter, or exit mat.');
+        return;
+      }
+      switch (station.type) {
+        case InteriorStationType.exitDoor:
+          _runDoorTransition(() {
+            _world.exitBuilding();
+            _setFeedback('Stepped back outside.');
+          });
+        case InteriorStationType.bed:
+          _openFarmhouseSleep();
+        case InteriorStationType.stove:
+          _openCooking();
+        case InteriorStationType.shopCounter:
+          _openShop();
+        case InteriorStationType.inspectProp:
+          _setFeedback(station.message);
+      }
+      return;
+    }
+
     final nearestNPC = _npcFeature.nearestNPC(
       worldPos,
       _world.playerFeature.config.interactionRange,
@@ -112,102 +190,399 @@ class _GameScreenState extends State<GameScreen> {
       return;
     }
 
-    // Check for animal interaction
-    final nearestAnimal = _nearestAnimal(worldPos);
+    final nearestAnimal = _world.nearestAnimal(worldPos);
     if (nearestAnimal != null) {
       _openAnimalInteraction(nearestAnimal.id);
       return;
     }
 
-    // Check for shop interaction (near the shop area at the town path)
-    final shopRect = const ui.Rect.fromLTWH(500, 200, 100, 60);
-    final playerRect = ui.Rect.fromLTWH(worldPos.x - 8, worldPos.y - 8, 16, 16);
-    if (shopRect.overlaps(playerRect) ||
-        _world.playerFeature.movementController.isWithinInteractionRange(
-          Vector2(550, 230),
-        )) {
-      _openShop();
+    final nearestStation = _world.nearestFeedingStation(worldPos);
+    if (nearestStation != null) {
+      _openFeedingStation(nearestStation);
       return;
     }
 
-    // Default: farming interaction
-    final result = _farming.harvestAt(worldPos);
-    _setFeedback(_farming.messageFor(result));
+    final nearestGate = _world.nearestGate(worldPos);
+    if (nearestGate != null) {
+      _world.toggleEnclosureGate(nearestGate);
+      _setFeedback(
+        nearestGate.isOpen
+            ? 'Opened ${nearestGate.enclosure.name} gate.'
+            : 'Closed ${nearestGate.enclosure.name} gate.',
+      );
+      return;
+    }
+
+    final playerRect = ui.Rect.fromCenter(
+      center: ui.Offset(worldPos.x, worldPos.y),
+      width: 26,
+      height: 26,
+    );
+    final door = _world.buildingInteriors.doorNear(playerRect);
+    if (door != null) {
+      _runDoorTransition(() {
+        _world.enterBuilding(door);
+        _setFeedback('Entered ${door.title}.');
+      });
+      return;
+    }
+
+    if (EnvironmentManager.pondRect.inflate(18).overlaps(playerRect)) {
+      _openFishingDialog();
+      return;
+    }
+
+    if (_farming.isNearPlot(worldPos)) {
+      _performFarmingAction(worldPos);
+      return;
+    }
+
+    _setFeedback('Walk near a door, neighbor, animal, gate, pond, or soil.');
+  }
+
+  void _runDoorTransition(VoidCallback action) {
+    if (_doorTransitioning) return;
+    setState(() => _doorTransitioning = true);
+    Future<void>.delayed(const Duration(milliseconds: 110), () {
+      if (!mounted) return;
+      action();
+      Future<void>.delayed(const Duration(milliseconds: 130), () {
+        if (mounted) {
+          setState(() => _doorTransitioning = false);
+        }
+      });
+    });
+  }
+
+  void _performFarmingAction(Vector2 worldPos) {
+    final tool = _farming.selectedTool.type;
+    final plotBefore = _farming.nearestPlot(worldPos);
+    final harvestedCropId = plotBefore?.cropId;
+
+    late final FarmingActionResult result;
+    switch (tool) {
+      case ToolType.hoe:
+        result = _farming.tillAt(worldPos);
+      case ToolType.seeds:
+        result = _farming.plantAt(worldPos);
+      case ToolType.wateringCan:
+        result = _farming.waterAt(worldPos);
+      case ToolType.harvest:
+      case ToolType.none:
+        _farming.selectTool(ToolType.harvest);
+        result = _farming.harvestAt(worldPos);
+    }
+
     if (result == FarmingActionResult.success) {
       _world.playerFeature.useTool();
+      _world.consumeEnergy(2);
+      if (tool == ToolType.harvest && harvestedCropId != null) {
+        _world.reportQuestProgress(ObjectiveType.harvestCrop, harvestedCropId);
+      }
+      _world.notifyHud();
+      _setFeedback(_farmingActionMessage(tool));
+    } else {
+      _setFeedback(_farming.messageFor(result));
     }
   }
 
-  AnimalComponent? _nearestAnimal(Vector2 position) {
-    AnimalComponent? nearest;
-    var nearestDistance = 48.0;
-    for (final comp in _animals.components) {
-      final dist = position.distanceTo(comp.position);
-      if (dist <= nearestDistance) {
-        nearestDistance = dist;
-        nearest = comp;
-      }
+  String _farmingActionMessage(ToolType tool) {
+    switch (tool) {
+      case ToolType.hoe:
+        return 'Soil tilled! Select Seeds to plant.';
+      case ToolType.seeds:
+        return 'Seeds planted! Water them to grow faster.';
+      case ToolType.wateringCan:
+        return 'Crop watered!';
+      case ToolType.harvest:
+      case ToolType.none:
+        return 'Crop harvested into your inventory!';
     }
-    return nearest;
+  }
+
+  void _openFarmhouseSleep() {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    _world.setMovementInput(const MovementInput());
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.bedtime_rounded, color: CozyPalette.honeyGold),
+            SizedBox(width: 8),
+            Text('Farmhouse'),
+          ],
+        ),
+        content: const Text(
+          'Rest until morning? Your energy will be restored to 100% and your progress will be saved.',
+          style: TextStyle(color: CozyPalette.inkMuted, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Stay Awake'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              _world.sleepUntilMorning();
+              await _saveGameState();
+              if (mounted) {
+                _setFeedback('Good morning! Energy restored & game saved.');
+              }
+            },
+            child: const Text('Sleep & Save'),
+          ),
+        ],
+      ),
+    ).whenComplete(() => _dialogOpen = false);
+  }
+
+  void _openFishingDialog() {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    _world.setMovementInput(const MovementInput());
+    _fishingFeature.selectLocation('fishing_pond');
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return StreamBuilder<int>(
+            stream: Stream<int>.periodic(
+              const Duration(milliseconds: 250),
+              (i) => i,
+            ),
+            builder: (context, _) {
+              final state = _fishingFeature.state;
+              String statusText;
+              switch (state) {
+                case FishingState.idle:
+                  statusText = 'Ready to cast your line at the pond.';
+                case FishingState.casting:
+                  statusText = 'Casting line...';
+                case FishingState.waiting:
+                  statusText = 'Waiting for a nibble...';
+                case FishingState.bite:
+                  statusText = 'A fish is biting! Tap Reel Now!';
+                case FishingState.catching:
+                  statusText = 'Reeling in...';
+              }
+
+              return AlertDialog(
+                title: const Row(
+                  children: [
+                    Icon(Icons.phishing_rounded, color: Color(0xFF3976A8)),
+                    SizedBox(width: 8),
+                    Text('Pond Fishing'),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: AppTheme.cozyCard(
+                        selected: state == FishingState.bite,
+                        radius: 12,
+                      ),
+                      child: Text(
+                        statusText,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: state == FishingState.bite
+                              ? CozyPalette.forestGreen
+                              : CozyPalette.inkDark,
+                          fontWeight: state == FishingState.bite
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Fish caught: ${_fishingFeature.fishCaughtCount}',
+                      style: const TextStyle(
+                        color: CozyPalette.inkMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  if (state == FishingState.idle)
+                    ElevatedButton(
+                      onPressed: () {
+                        _fishingFeature.cast();
+                        setDialogState(() {});
+                      },
+                      child: const Text('Cast Line'),
+                    ),
+                  if (state == FishingState.bite)
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: CozyPalette.honeyGold,
+                      ),
+                      onPressed: () {
+                        final catchResult = _fishingFeature.attemptCatch();
+                        if (catchResult.success &&
+                            catchResult.fishData != null) {
+                          _world.reportQuestProgress(
+                            ObjectiveType.catchFish,
+                            catchResult.fishData!.id,
+                          );
+                          _world.consumeEnergy(3);
+                        }
+                        _world.notifyHud();
+                        _setFeedback(catchResult.message);
+                        Navigator.pop(dialogContext);
+                      },
+                      child: const Text('Reel Now!'),
+                    ),
+                  TextButton(
+                    onPressed: () {
+                      _fishingFeature.cancel();
+                      Navigator.pop(dialogContext);
+                    },
+                    child: const Text('Close'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    ).whenComplete(() {
+      _fishingFeature.cancel();
+      _dialogOpen = false;
+    });
   }
 
   void _openNPCInteraction(String npcId) {
-    final data = _npcFeature.npcData(npcId);
-    if (data == null) return;
+    if (_dialogOpen) return;
+    try {
+      final data = _npcFeature.npcData(npcId);
+      if (data == null) {
+        _setFeedback('Neighbor is busy right now.');
+        return;
+      }
 
-    _dialogueNpcId = npcId;
-    _dialogue.start(npcId);
+      _dialogOpen = true;
+      _world.setMovementInput(const MovementInput());
+      final playerPos = _world.playerFeature.movementController.position;
+      _dialogue.start(npcId);
+      _npcFeature.startConversation(npcId, playerPosition: playerPos);
+      _world.reportQuestProgress(ObjectiveType.talkToNpc, npcId);
+      _world.notifyHud();
 
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) => _NPCInteractionDialog(
-        npc: data,
-        dialogue: _dialogue,
-        npcFeature: _npcFeature,
-        inventory: _inventory,
-        onGiftSelected: (itemId) {
-          _giveGift(npcId, itemId);
-        },
-        onClose: () {
-          _dialogue.end();
-          _dialogueNpcId = null;
-          Navigator.pop(context);
-        },
-      ),
-    );
+      showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => _NPCInteractionDialog(
+          npc: data,
+          dialogue: _dialogue,
+          npcFeature: _npcFeature,
+          questFeature: _questFeature,
+          inventory: _inventory,
+          onQuestChanged: (message) {
+            _world.notifyHud();
+            _setFeedback(message);
+            _saveGameState();
+          },
+          onGiftSelected: (itemId) => _giveGift(npcId, itemId),
+          onClose: () {
+            if (dialogContext.mounted && Navigator.of(dialogContext).canPop()) {
+              Navigator.of(dialogContext).pop();
+            }
+          },
+        ),
+      ).whenComplete(() {
+        _dialogue.end();
+        _dialogOpen = false;
+        _world.notifyHud();
+      });
+    } catch (error, stackTrace) {
+      _dialogue.end();
+      _dialogOpen = false;
+      AppErrorHandler.instance.handle(
+        error,
+        code: 'NPC_INTERACTION_ERROR',
+        stackTrace: stackTrace,
+      );
+      _setFeedback('Could not start conversation cleanly.');
+    }
   }
 
   void _giveGift(String npcId, String itemId) {
     final result = _npcFeature.giveGift(npcId, itemId);
     if (result.success) {
       _inventory.remove(itemId, 1);
-      _setFeedback(result.message);
-    } else {
-      _setFeedback(result.message);
+      _world.reportQuestProgress(ObjectiveType.giveGift, npcId);
+      _world.notifyHud();
+      _saveGameState();
     }
+    _setFeedback(result.message);
   }
 
   void _openAnimalInteraction(String animalId) {
+    if (_dialogOpen) return;
     final state = _animals.stateFor(animalId);
     if (state == null) return;
     final data = _animals.dataFor(state.type);
     if (data == null) return;
 
-    showDialog(
+    _dialogOpen = true;
+    _world.setMovementInput(const MovementInput());
+    _animals.componentFor(animalId)?.triggerHappyReaction();
+
+    showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (context) => _AnimalInteractionDialog(
+      builder: (dialogContext) => _AnimalInteractionDialog(
         animal: data,
         state: state,
-        animalsFeature: _animals,
-        inventory: _inventory,
+        hasFeedItem: _inventory.has(data.feedItemId, 1),
+        onPet: () {
+          _animals.componentFor(animalId)?.triggerHappyReaction();
+          _setFeedback('${data.name} is happy to see you!');
+        },
         onFeed: () => _feedAnimal(animalId),
         onCollect: () => _collectProduct(animalId),
         onToggleFollow: () => _togglePetFollow(animalId),
-        onClose: () => Navigator.pop(context),
+        onClose: () {
+          if (dialogContext.mounted && Navigator.of(dialogContext).canPop()) {
+            Navigator.of(dialogContext).pop();
+          }
+        },
       ),
-    );
+    ).whenComplete(() => _dialogOpen = false);
+  }
+
+  void _openFeedingStation(FeedingStationComponent station) {
+    final enclosure = _animals.enclosures.byId(station.enclosureId);
+    final data = _animals.dataFor(station.animalType);
+    if (enclosure == null || data == null) return;
+
+    if (station.foodCharges >= 4) {
+      _setFeedback('${enclosure.name} trough is already full!');
+      return;
+    }
+
+    if (!_inventory.has(data.feedItemId, 1)) {
+      _setFeedback(
+        'You need ${AppTheme.formatDisplayId(data.feedItemId)} to fill ${enclosure.name}.',
+      );
+      return;
+    }
+
+    final result = _animals.feedEnclosure(station.enclosureId, data.feedItemId);
+    if (result.success) {
+      _inventory.remove(data.feedItemId, 1);
+      _world.notifyHud();
+      _saveGameState();
+    }
+    _setFeedback(result.message);
   }
 
   void _feedAnimal(String animalId) {
@@ -216,10 +591,9 @@ class _GameScreenState extends State<GameScreen> {
     final data = _animals.dataFor(state.type);
     if (data == null) return;
 
-    // Check if player has the feed item
     if (!_inventory.has(data.feedItemId, 1)) {
       _setFeedback(
-        "You don't have any ${data.feedItemId} to feed ${data.name}.",
+        'You need ${AppTheme.formatDisplayId(data.feedItemId)} to feed ${data.name}.',
       );
       return;
     }
@@ -227,20 +601,20 @@ class _GameScreenState extends State<GameScreen> {
     final result = _animals.feedAnimal(animalId, data.feedItemId);
     if (result.success) {
       _inventory.remove(data.feedItemId, 1);
-      _setFeedback(result.message);
-    } else {
-      _setFeedback(result.message);
+      _world.notifyHud();
+      _saveGameState();
     }
+    _setFeedback(result.message);
   }
 
   void _collectProduct(String animalId) {
     final result = _animals.collectProduct(animalId);
     if (result.success) {
       _inventory.add(result.itemId, result.quantity);
-      _setFeedback(result.message);
-    } else {
-      _setFeedback(result.message);
+      _world.notifyHud();
+      _saveGameState();
     }
+    _setFeedback(result.message);
   }
 
   void _togglePetFollow(String animalId) {
@@ -252,11 +626,35 @@ class _GameScreenState extends State<GameScreen> {
     _setFeedback(isFollowing ? 'Pet is now following you.' : 'Pet stays put.');
   }
 
-  void _openShop() {
-    Navigator.push(
+  PageRoute<T> _cozyRoute<T>(WidgetBuilder builder) {
+    return PageRouteBuilder<T>(
+      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+      transitionDuration: const Duration(milliseconds: 190),
+      reverseTransitionDuration: const Duration(milliseconds: 160),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.03),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openShop() async {
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => ShopScreen(
+      _cozyRoute(
+        (context) => ShopScreen(
           shop: _shop,
           inventory: _inventory,
           itemRegistry: _world.itemRegistry,
@@ -265,13 +663,15 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     );
+    _world.notifyHud();
+    _saveGameState();
   }
 
-  void _openInventory() {
-    Navigator.push(
+  Future<void> _openInventory() async {
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => InventoryScreen(
+      _cozyRoute(
+        (context) => InventoryScreen(
           inventory: _inventory,
           itemRegistry: _world.itemRegistry,
           economy: _economy,
@@ -280,52 +680,85 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     );
+    _world.notifyHud();
+    _saveGameState();
   }
 
-  void _openQuests() {
-    Navigator.push(
+  Future<void> _openQuests() async {
+    _world.initializeQuests();
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => QuestScreen(
+      _cozyRoute(
+        (context) => QuestScreen(
           questFeature: _questFeature,
           onClose: () => Navigator.pop(context),
         ),
       ),
     );
+    _world.notifyHud();
+    _saveGameState();
   }
 
-  void _openCrafting() {
-    Navigator.push(
+  Future<void> _openCrafting() async {
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => CraftingScreen(
+      _cozyRoute(
+        (context) => CraftingScreen(
           craftingFeature: _craftingFeature,
           inventory: _inventory,
           onClose: () => Navigator.pop(context),
+          onItemCrafted: (itemId, qty) {
+            _world.reportQuestProgress(ObjectiveType.craftItem, itemId, qty);
+          },
         ),
       ),
     );
+    _world.notifyHud();
+    _saveGameState();
   }
 
-  void _openCooking() {
-    Navigator.push(
+  Future<void> _openCooking() async {
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => CookingScreen(
+      _cozyRoute(
+        (context) => CookingScreen(
           cookingFeature: _cookingFeature,
           inventory: _inventory,
           onClose: () => Navigator.pop(context),
+          onDishCooked: (energyRestored) {
+            _world.restoreEnergy(energyRestored);
+          },
         ),
       ),
     );
+    _world.notifyHud();
+    _saveGameState();
+  }
+
+  Future<void> _openCustomization() async {
+    final result = await Navigator.of(context).pushNamed(
+      AppRouter.characterCustomizationRoute,
+      arguments: const {'startGameOnSave': false},
+    );
+    if (result == true) {
+      try {
+        final customization = ServiceLocator.instance
+            .singleton<CharacterCustomizationFeature>();
+        _world.playerFeature.setAppearance(customization.appearance);
+        _saveGameState();
+        _setFeedback('Character look updated!');
+      } catch (_) {}
+    }
   }
 
   void _onSettings() {
-    Navigator.push(
+    final settings = _settingsOrNull;
+    if (settings == null) return;
+    Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => SettingsScreen(
-          settings: _settings,
+      _cozyRoute(
+        (context) => SettingsScreen(
+          settings: settings,
           onClose: () => Navigator.pop(context),
         ),
       ),
@@ -333,14 +766,49 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onPause() {
-    showDialog(
+    _world.isPaused = true;
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Paused'),
-        content: const Text('Game is paused.'),
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.pause_circle_outline, color: CozyPalette.forestGreen),
+            SizedBox(width: 8),
+            Text('Paused'),
+          ],
+        ),
+        content: const Text(
+          'Take a breather or save your progress before returning to the menu.',
+          style: TextStyle(color: CozyPalette.inkMuted, height: 1.4),
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () async {
+              await _saveGameState(showFeedback: true);
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext);
+              }
+              _world.isPaused = false;
+            },
+            child: const Text('Save & Resume'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await _saveGameState();
+              if (!dialogContext.mounted) return;
+              Navigator.pop(dialogContext);
+              if (mounted) {
+                Navigator.of(context).pop();
+              }
+            },
+            child: const Text('Main Menu'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _world.isPaused = false;
+            },
             child: const Text('Resume'),
           ),
         ],
@@ -350,26 +818,33 @@ class _GameScreenState extends State<GameScreen> {
 
   void _onSelectHoe() {
     _farming.selectTool(ToolType.hoe);
-    _setFeedback('Hoe selected. Till soil to prepare for planting.');
+    _world.notifyHud();
+    _setFeedback('Hoe selected. Walk near soil and tap Interact to till.');
   }
 
   void _onSelectWateringCan() {
     _farming.selectTool(ToolType.wateringCan);
-    _setFeedback('Watering can selected. Water planted crops.');
+    _world.notifyHud();
+    _setFeedback('Watering can selected. Tap Interact near planted crops.');
   }
 
   void _onSelectHarvest() {
     _farming.selectTool(ToolType.harvest);
-    _setFeedback('Harvest tool selected. Harvest mature crops.');
+    _world.notifyHud();
+    _setFeedback('Harvest tool selected. Tap Interact on mature crops.');
   }
 
   void _onSelectSeed(String seedItemId) {
     _farming.selectSeed(seedItemId);
     final seed = _world.seedRegistry.seedById(seedItemId);
-    _setFeedback('${seed?.name ?? 'Seeds'} selected. Plant on tilled soil.');
+    _world.notifyHud();
+    _setFeedback(
+      '${seed?.name ?? 'Seeds'} selected. Tap Interact on tilled soil.',
+    );
   }
 
   void _setFeedback(String message) {
+    if (!mounted) return;
     setState(() {
       _feedbackMessage = message;
     });
@@ -378,48 +853,82 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) {
     final world = _world;
-    final timeOfDay = _formatTimeOfDay(world.gameTime.secondsOfDay);
-    final seedQuantities = _getSeedQuantities();
-
-    return Stack(
-      children: [
-        GameWidget(game: _game),
-        GameHUD(
-          coins: _economy.coins,
-          day: world.gameTime.day,
-          timeOfDay: timeOfDay,
-          energy: _energy,
-          onDirectionChanged: _onDirectionChanged,
-          onInteract: _onInteract,
-          onInventory: _openInventory,
-          onSettings: _onSettings,
-          onPause: _onPause,
-          onSelectHoe: _onSelectHoe,
-          onSelectWateringCan: _onSelectWateringCan,
-          onSelectHarvest: _onSelectHarvest,
-          onSelectSeed: _onSelectSeed,
-          selectedTool: _farming.selectedTool,
-          seedQuantities: seedQuantities,
-          feedbackMessage: _feedbackMessage,
-          onQuests: _openQuests,
-          onCrafting: _openCrafting,
-          onCooking: _openCooking,
-        ),
-      ],
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(child: GameWidget(game: _game)),
+          ValueListenableBuilder<int>(
+            valueListenable: world.hudRevision,
+            builder: (context, _, _) {
+              final timeOfDay = _formatTimeOfDay(world.gameTime.secondsOfDay);
+              final seedQuantities = _getSeedQuantities();
+              final prompt = _dialogOpen
+                  ? null
+                  : world.currentInteractionPrompt();
+              final objective = world.isInsideBuilding
+                  ? null
+                  : world.currentObjectiveHint();
+              double? objectiveAngle;
+              if (objective?.targetPosition != null) {
+                final playerPos =
+                    world.playerFeature.movementController.position;
+                final diff = objective!.targetPosition! - playerPos;
+                if (diff.length > 24.0) {
+                  objectiveAngle = math.atan2(diff.y, diff.x);
+                }
+              }
+              return GameHUD(
+                coins: _economy.coins,
+                day: world.gameTime.day,
+                timeOfDay: timeOfDay,
+                energy: world.energy,
+                seasonLabel: world.seasonFeature.seasonData.name,
+                weatherLabel: world.weatherFeature.weatherData.name,
+                interactionLabel: prompt?.label,
+                objectiveLabel: objective?.label,
+                objectiveAngle: objectiveAngle,
+                interiorTitle: world.activeInterior?.title,
+                onDirectionChanged: _onDirectionChanged,
+                onInteract: _onInteract,
+                onInventory: _openInventory,
+                onSettings: _onSettings,
+                onPause: _onPause,
+                onSelectHoe: _onSelectHoe,
+                onSelectWateringCan: _onSelectWateringCan,
+                onSelectHarvest: _onSelectHarvest,
+                onSelectSeed: _onSelectSeed,
+                selectedTool: _farming.selectedTool,
+                seedQuantities: seedQuantities,
+                feedbackMessage: _feedbackMessage,
+                onQuests: _openQuests,
+                onCrafting: _openCrafting,
+                onCooking: _openCooking,
+                onCustomize: _openCustomization,
+                onSave: () => _saveGameState(showFeedback: true),
+              );
+            },
+          ),
+          IgnorePointer(
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 140),
+              opacity: _doorTransitioning ? 1.0 : 0.0,
+              child: Container(color: const Color(0xFF1A1410)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// Dialog shown when interacting with an NPC.
-///
-/// Displays the NPC's name, current dialogue line, and buttons to continue
-/// the conversation, give a gift, or close the interaction.
 class _NPCInteractionDialog extends StatefulWidget {
   const _NPCInteractionDialog({
     required this.npc,
     required this.dialogue,
     required this.npcFeature,
+    required this.questFeature,
     required this.inventory,
+    required this.onQuestChanged,
     required this.onGiftSelected,
     required this.onClose,
   });
@@ -427,7 +936,9 @@ class _NPCInteractionDialog extends StatefulWidget {
   final NPCData npc;
   final DialogueSystem dialogue;
   final NpcFeatureImpl npcFeature;
+  final QuestFeatureImpl questFeature;
   final InventoryFeature inventory;
+  final ValueChanged<String> onQuestChanged;
   final ValueChanged<String> onGiftSelected;
   final VoidCallback onClose;
 
@@ -438,95 +949,269 @@ class _NPCInteractionDialog extends StatefulWidget {
 class _NPCInteractionDialogState extends State<_NPCInteractionDialog> {
   String? _selectedGiftItemId;
 
+  (QuestData, QuestState)? _npcMission() {
+    for (final q in widget.questFeature.registry.allQuests) {
+      if (q.questGiverId != widget.npc.id) continue;
+      final s = widget.questFeature.stateFor(q.id);
+      if (s.status == QuestStatus.available ||
+          s.status == QuestStatus.active ||
+          (s.status == QuestStatus.completed && !s.claimed)) {
+        return (q, s);
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final friendship = widget.npcFeature.friendshipFor(widget.npc.id);
     final level = friendship.level;
+    final mission = _npcMission();
+    final giftChips = _buildGiftOptions();
 
-    return AlertDialog(
-      title: Text('${widget.npc.name} (Level $level)'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(widget.dialogue.currentLine ?? '...'),
-          const SizedBox(height: 16),
-          if (widget.inventory.occupiedSlotCount > 0) ...[
-            const Text(
-              'Give a gift:',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    return SafeArea(
+      child: AlertDialog(
+        titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+        contentPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+        title: Row(
+          children: [
+            const CircleAvatar(
+              radius: 16,
+              backgroundColor: CozyPalette.warmSand,
+              child: Icon(
+                Icons.person,
+                color: CozyPalette.forestGreen,
+                size: 18,
+              ),
             ),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, children: _buildGiftOptions(friendship)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${widget.npc.name} (Lv $level)',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17),
+              ),
+            ),
           ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320, maxHeight: 360),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: AppTheme.cozyCard(radius: 12),
+                  child: Text(
+                    widget.dialogue.currentLine ??
+                        'Hello! Welcome to our little town!',
+                    style: const TextStyle(
+                      color: CozyPalette.inkDark,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _topicButton('Hello!', 'greeting'),
+                    _topicButton('How are you?', 'how_are_you'),
+                    _topicButton('Do you need help?', 'help'),
+                  ],
+                ),
+                if (mission != null) ...[
+                  const SizedBox(height: 12),
+                  _buildMissionCard(mission.$1, mission.$2),
+                ],
+                if (giftChips.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Give a gift:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: CozyPalette.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 6, runSpacing: 6, children: giftChips),
+                  if (_selectedGiftItemId != null &&
+                      widget.inventory.has(_selectedGiftItemId!, 1)) ...[
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.card_giftcard, size: 16),
+                      onPressed: () {
+                        final giftId = _selectedGiftItemId!;
+                        widget.onGiftSelected(giftId);
+                        setState(() {
+                          _selectedGiftItemId = null;
+                          widget.dialogue.selectTopic('gift_response');
+                        });
+                      },
+                      label: const Text('Give Gift'),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          if (widget.dialogue.hasMoreLines)
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  if (!widget.dialogue.advance()) {
+                    widget.onClose();
+                  }
+                });
+              },
+              child: const Text('Next'),
+            ),
+          TextButton(onPressed: widget.onClose, child: const Text('Goodbye')),
         ],
       ),
-      actions: [
-        if (widget.dialogue.hasMoreLines)
-          TextButton(
-            onPressed: () {
-              setState(() {
-                widget.dialogue.advance();
-              });
-            },
-            child: const Text('Next'),
-          ),
-        TextButton(onPressed: widget.onClose, child: const Text('Goodbye')),
-      ],
     );
   }
 
-  List<Widget> _buildGiftOptions(NPCFriendship friendship) {
-    final prefs = widget.npcFeature.registry.allNPCs
-        .firstWhere((n) => n.id == widget.npc.id)
-        .giftPreferences;
+  Widget _topicButton(String label, String contextKey) {
+    final selected = widget.dialogue.currentContext == contextKey;
+    return ActionChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: selected ? Colors.white : CozyPalette.inkDark,
+        ),
+      ),
+      backgroundColor: selected
+          ? CozyPalette.meadowGreen
+          : CozyPalette.warmSand,
+      onPressed: () {
+        setState(() {
+          widget.dialogue.selectTopic(contextKey);
+        });
+      },
+    );
+  }
+
+  Widget _buildMissionCard(QuestData data, QuestState state) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: AppTheme.cozyCard(
+        selected: state.status == QuestStatus.completed && !state.claimed,
+        radius: 12,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.assignment_rounded,
+                size: 15,
+                color: CozyPalette.honeyGold,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Mission: ${data.title}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.inkDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            data.description,
+            style: const TextStyle(fontSize: 11.5, color: CozyPalette.inkMuted),
+          ),
+          const SizedBox(height: 8),
+          if (state.status == QuestStatus.available)
+            ElevatedButton(
+              onPressed: () {
+                final res = widget.questFeature.accept(data.id);
+                if (res.success) {
+                  setState(() {});
+                  widget.onQuestChanged(res.message);
+                }
+              },
+              child: const Text('Accept Mission'),
+            )
+          else if (state.status == QuestStatus.completed && !state.claimed)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: CozyPalette.honeyGold,
+              ),
+              onPressed: () {
+                final res = widget.questFeature.claimReward(data.id);
+                if (res.success) {
+                  setState(() {});
+                  widget.onQuestChanged('Mission completed! ${res.message}');
+                }
+              },
+              child: const Text('Claim Reward'),
+            )
+          else
+            const Text(
+              'Mission in progress — check your Quest Journal!',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: CozyPalette.forestGreen,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildGiftOptions() {
+    final prefs = widget.npc.giftPreferences;
     final result = <Widget>[];
 
     for (final entry in prefs.entries) {
       final itemId = entry.key;
       final change = entry.value;
-      final hasItem = widget.inventory.has(itemId, 1);
-      if (!hasItem) continue;
+      if (!widget.inventory.has(itemId, 1)) continue;
 
-      final item = widget.npcFeature.registry.allNPCs.expand((_) => <String>[]);
-      // Look up item name from item registry via NPC feature is not available
-      // here, so just show the item id.
       result.add(
         ChoiceChip(
-          label: Text('$itemId (+$change)'),
+          label: Text('${AppTheme.formatDisplayId(itemId)} (+$change)'),
           selected: _selectedGiftItemId == itemId,
-          onSelected: hasItem
-              ? (_) => setState(() => _selectedGiftItemId = itemId)
-              : null,
+          selectedColor: CozyPalette.meadowGreen,
+          labelStyle: TextStyle(
+            color: _selectedGiftItemId == itemId
+                ? Colors.white
+                : CozyPalette.inkDark,
+            fontSize: 12,
+          ),
+          onSelected: (_) => setState(() => _selectedGiftItemId = itemId),
         ),
       );
     }
 
-    if (_selectedGiftItemId != null && result.isNotEmpty) {
-      result.add(
-        TextButton(
-          onPressed: () {
-            widget.onGiftSelected(_selectedGiftItemId!);
-            Navigator.pop(context);
-          },
-          child: const Text('Give Gift'),
-        ),
-      );
-    }
-
+    if (result.isEmpty) return result;
     return result;
   }
 }
 
-/// Dialog shown when interacting with an animal.
-///
-/// Displays the animal's name, type, care state, and buttons to feed,
-/// collect product, or toggle follow (for pets).
 class _AnimalInteractionDialog extends StatelessWidget {
   const _AnimalInteractionDialog({
     required this.animal,
     required this.state,
-    required this.animalsFeature,
-    required this.inventory,
+    required this.hasFeedItem,
+    required this.onPet,
     required this.onFeed,
     required this.onCollect,
     required this.onToggleFollow,
@@ -535,8 +1220,8 @@ class _AnimalInteractionDialog extends StatelessWidget {
 
   final AnimalData animal;
   final AnimalState state;
-  final AnimalsFeatureImpl animalsFeature;
-  final InventoryFeature inventory;
+  final bool hasFeedItem;
+  final VoidCallback onPet;
   final VoidCallback onFeed;
   final VoidCallback onCollect;
   final VoidCallback onToggleFollow;
@@ -548,37 +1233,139 @@ class _AnimalInteractionDialog extends StatelessWidget {
     final isHungry = state.careState == AnimalCareState.hungry;
     final canCollect =
         state.productionState == AnimalProductionState.productReady;
+    final productLabel = AppTheme.formatDisplayId(animal.produceItemId);
 
-    return AlertDialog(
-      title: Text('${animal.name} (${animal.type})'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Care: ${state.careState} ${isHungry ? '(hungry!)' : ''}'),
-          if (animal.produces)
-            Text('Product: ${canCollect ? 'Ready!' : 'Not yet'}'),
-          const SizedBox(height: 12),
-          if (!isPet) ...[
-            TextButton(
-              onPressed: isHungry ? onFeed : null,
-              child: const Text('Feed'),
+    return SafeArea(
+      child: AlertDialog(
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320, maxHeight: 380),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 16,
+                      backgroundColor: CozyPalette.warmSand,
+                      child: Icon(
+                        Icons.pets,
+                        color: CozyPalette.timberBrown,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        animal.name,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: CozyPalette.inkDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: AppTheme.cozyCard(radius: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        animal.description,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: CozyPalette.inkMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Mood: ${isHungry ? 'Hungry — needs ${AppTheme.formatDisplayId(animal.feedItemId)}' : 'Happy & cared for'}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: isHungry
+                              ? CozyPalette.honeyGold
+                              : CozyPalette.forestGreen,
+                        ),
+                      ),
+                      if (animal.produces) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '$productLabel: ${canCollect ? 'Ready to collect!' : (state.productionState == AnimalProductionState.readyToProduce ? 'Producing soon...' : 'Feed first')}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: canCollect
+                                ? CozyPalette.forestGreen
+                                : CozyPalette.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.favorite_outline, size: 18),
+                  onPressed: () {
+                    onPet();
+                    onClose();
+                  },
+                  label: Text('Pet ${animal.name}'),
+                ),
+                const SizedBox(height: 8),
+                if (!isPet) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.grass, size: 18),
+                    onPressed: hasFeedItem
+                        ? () {
+                            onFeed();
+                            onClose();
+                          }
+                        : null,
+                    label: Text(
+                      hasFeedItem
+                          ? 'Feed (${AppTheme.formatDisplayId(animal.feedItemId)})'
+                          : 'Need ${AppTheme.formatDisplayId(animal.feedItemId)}',
+                    ),
+                  ),
+                  if (canCollect) ...[
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                      onPressed: () {
+                        onCollect();
+                        onClose();
+                      },
+                      label: Text('Collect $productLabel'),
+                    ),
+                  ],
+                ] else ...[
+                  ElevatedButton.icon(
+                    icon: Icon(
+                      state.isFollowingPlayer
+                          ? Icons.pause
+                          : Icons.directions_walk,
+                      size: 18,
+                    ),
+                    onPressed: () {
+                      onToggleFollow();
+                      onClose();
+                    },
+                    label: Text(
+                      state.isFollowingPlayer ? 'Stay Here' : 'Follow Me',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                TextButton(onPressed: onClose, child: const Text('Close')),
+              ],
             ),
-            if (canCollect)
-              TextButton(
-                onPressed: onCollect,
-                child: const Text('Collect Product'),
-              ),
-          ] else ...[
-            TextButton(
-              onPressed: onToggleFollow,
-              child: Text(
-                state.isFollowingPlayer ? 'Stop Following' : 'Follow Me',
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          TextButton(onPressed: onClose, child: const Text('Close')),
-        ],
+          ),
+        ),
       ),
     );
   }

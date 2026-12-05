@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:hive/hive.dart';
-import 'package:my_little_town/core/constants/app_constants.dart';
 import 'package:my_little_town/features/settings/settings.dart';
 
 /// Music volume level (0.0 = silent, 1.0 = full).
@@ -56,12 +55,15 @@ class SettingsFeatureImpl implements PersistedSettingsFeature {
   String get languageCode => _languageCode;
 
   /// Effective music volume after applying mute.
+  @override
   double get effectiveMusicVolume => _isMuted ? 0.0 : _musicVolume;
 
   /// Effective SFX volume after applying mute.
+  @override
   double get effectiveSfxVolume => _isMuted ? 0.0 : _sfxVolume;
 
   /// Loads settings from local storage. Safe to call multiple times.
+  @override
   Future<void> load() async {
     if (_loaded) return;
 
@@ -105,6 +107,7 @@ class SettingsFeatureImpl implements PersistedSettingsFeature {
   }
 
   /// Persists current settings to local storage.
+  @override
   Future<void> save() async {
     if (!_loaded) await load();
 
@@ -201,13 +204,4 @@ class _BoxAdapter implements BoxInterface {
   Future<void> put(Object? key, dynamic value) async {
     await _box.put(key, value);
   }
-}
-
-/// Extended contract of [SettingsFeature] with persistence operations.
-abstract class PersistedSettingsFeature implements SettingsFeature {
-  /// Loads settings from local storage.
-  Future<void> load();
-
-  /// Persists current settings to local storage.
-  Future<void> save();
 }

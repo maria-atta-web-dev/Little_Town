@@ -1,7 +1,8 @@
+import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:my_little_town/core/errors/error_handler.dart';
 import 'package:my_little_town/core/errors/exceptions.dart';
-import 'package:my_little_town/core/utils/result.dart';
 import 'package:vector_math/vector_math.dart';
 
 import 'npc_component.dart';
@@ -21,63 +22,34 @@ class GiftResult {
 }
 
 /// Contract of the NPC feature module.
-///
-/// Phase 5 implements NPC daily routines, dialogue, friendship, and
-/// gift-giving integrated with the existing inventory and economy systems.
 abstract class NpcFeature {
-  /// The NPC registry containing all NPC data definitions.
   NPCRegistry get registry;
-
-  /// All active NPC components in the world.
   List<NPCComponent> get components;
-
-  /// Returns the NPC component for [npcId], or null if not spawned.
   NPCComponent? componentFor(String npcId);
-
-  /// Returns the NPC data for [npcId], or null if not registered.
   NPCData? npcData(String npcId);
-
-  /// Returns the friendship state for [npcId], creating a default if absent.
   NPCFriendship friendshipFor(String npcId);
-
-  /// Returns the nearest NPC to [position] within [range], or null.
   NPCComponent? nearestNPC(Vector2 position, double range);
-
-  /// Updates all NPC schedules based on the current game time.
   void updateSchedules(int secondsOfDay);
-
-  /// Returns the dialogue lines for [npcId] in [context], filtered by
-  /// current friendship level.
   List<String> dialogueFor(String npcId, String context);
-
-  /// Initiates a conversation with [npcId]. Returns the first dialogue line
-  /// or null if the NPC is not found.
   String? startConversation(String npcId);
-
-  /// Gives [itemId] to [npcId] from the player's inventory. Returns a
-  /// [GiftResult] describing the outcome.
   GiftResult giveGift(String npcId, String itemId);
-
-  /// Serializes all friendship states to JSON-compatible maps.
   List<Map<String, dynamic>> friendshipsToJson();
-
-  /// Restores friendship states from JSON-compatible maps.
   void friendshipsFromJson(List<Map<String, dynamic>> json);
 }
 
 /// Concrete implementation of [NpcFeature].
 class NpcFeatureImpl implements NpcFeature {
-  NpcFeatureImpl({
-    required NPCRegistry registry,
-    required GameTimeProvider timeProvider,
-  }) : _registry = registry,
-       _timeProvider = timeProvider;
+  NpcFeatureImpl({required this._registry, required this._timeProvider});
 
   final NPCRegistry _registry;
   final GameTimeProvider _timeProvider;
 
   final Map<String, NPCComponent> _components = <String, NPCComponent>{};
   final Map<String, NPCFriendship> _friendships = <String, NPCFriendship>{};
+  final Map<String, String> _lastScheduleAction = <String, String>{};
+  final Map<String, int> _strollBucket = <String, int>{};
+  List<ui.Rect> _navigationSolids = const <ui.Rect>[];
+  ui.Rect? _worldBounds;
 
   @override
   NPCRegistry get registry => _registry;
@@ -91,12 +63,30 @@ class NpcFeatureImpl implements NpcFeature {
   @override
   NPCData? npcData(String npcId) => _registry.npcById(npcId);
 
+  /// Updates shared world obstacle boxes (buildings, fences, pond, crop plots)
+  /// so NPCs never walk through solid objects or player farming plots.
+  void setNavigationConstraints({
+    required List<ui.Rect> solids,
+    ui.Rect? worldBounds,
+  }) {
+    _navigationSolids = solids;
+    _worldBounds = worldBounds;
+    for (final comp in _components.values) {
+      comp.setNavigationConstraints(
+        solids: _navigationSolids,
+        worldBounds: _worldBounds,
+      );
+    }
+  }
+
+  /// Refreshes schedules using the configured time provider.
+  void refreshSchedules() {
+    updateSchedules(_timeProvider());
+  }
+
   @override
   NPCFriendship friendshipFor(String npcId) {
-    return _friendships.putIfAbsent(npcId, () {
-      final npc = _registry.npcById(npcId);
-      return NPCFriendship(npcId: npcId);
-    });
+    return _friendships.putIfAbsent(npcId, () => NPCFriendship(npcId: npcId));
   }
 
   @override
@@ -113,14 +103,21 @@ class NpcFeatureImpl implements NpcFeature {
     return nearest;
   }
 
-  /// Spawns an NPC component for [npcId] at its home location.
+  /// Spawns an NPC component for [npcId] at its home location (or current
+  /// schedule location if inside its assigned area).
   void spawnNPC(String npcId) {
     final data = _registry.npcById(npcId);
     if (data == null || _components.containsKey(npcId)) {
       return;
     }
+    final activeEntry = data.entryAt(_timeProvider());
+    final spawnPos = activeEntry?.location ?? data.homeLocation;
     final comp = NPCComponent(npcData: data)
-      ..position.setValues(data.homeLocation.x, data.homeLocation.y);
+      ..position.setValues(spawnPos.x, spawnPos.y)
+      ..setNavigationConstraints(
+        solids: _navigationSolids,
+        worldBounds: _worldBounds,
+      );
     _components[npcId] = comp;
   }
 
@@ -145,13 +142,41 @@ class NpcFeatureImpl implements NpcFeature {
       final entry = data.entryAt(secondsOfDay);
       if (entry == null) continue;
 
-      final currentTarget = comp.position;
-      final target = entry.location;
-      // Only retarget if the NPC is not already at the target location.
-      if ((currentTarget - target).length > 8.0) {
-        comp.setTarget(target);
-      } else if (comp.state == NPCAnimationState.walking) {
-        comp.stop();
+      final scheduleKey = '${entry.startSecond}_${entry.action}';
+      final changed = _lastScheduleAction[comp.id] != scheduleKey;
+      _lastScheduleAction[comp.id] = scheduleKey;
+
+      if (entry.action == 'sleeping') {
+        if ((comp.position - entry.location).length > 8.0) {
+          comp.setTarget(entry.location);
+        } else if (comp.state == NPCAnimationState.walking) {
+          comp.stop();
+        }
+        continue;
+      }
+
+      if (changed) {
+        comp.setTarget(entry.location);
+        continue;
+      }
+
+      final bucket = secondsOfDay ~/ 180;
+      final prevBucket = _strollBucket[comp.id];
+      if (prevBucket != bucket) {
+        _strollBucket[comp.id] = bucket;
+        if (comp.state == NPCAnimationState.idle &&
+            comp.currentTarget == null) {
+          final seed = comp.id.hashCode.abs() + bucket * 31;
+          final angle = (seed % 360) * pi / 180.0;
+          final radius = 12.0 + (seed % 11);
+          final candidate = Vector2(
+            entry.location.x + cos(angle) * radius,
+            entry.location.y + sin(angle) * radius,
+          );
+          if (comp.isWalkablePoint(candidate)) {
+            comp.setTarget(candidate);
+          }
+        }
       }
     }
   }
@@ -164,41 +189,40 @@ class NpcFeatureImpl implements NpcFeature {
     final lines = data.dialogue[context];
     if (lines == null || lines.isEmpty) return const <String>[];
 
-    final friendship = friendshipFor(npcId);
-    final available = lines.where((line) {
-      // Simple heuristic: check if any dialogue line matches context
-      // and friendship level. Since dialogue is stored as a flat map of
-      // context -> lines, we filter by the first line's friendshipMin.
-      return true;
-    }).toList();
-
-    return available;
+    return List<String>.unmodifiable(lines.where((l) => l.isNotEmpty));
   }
 
   @override
-  String? startConversation(String npcId) {
+  String? startConversation(String npcId, {Vector2? playerPosition}) {
     final comp = _components[npcId];
     if (comp == null) return null;
 
+    if (playerPosition != null) {
+      comp.faceToward(playerPosition);
+    }
     comp.talk();
+
     final data = _registry.npcById(npcId);
     if (data == null) return null;
 
     final friendship = friendshipFor(npcId);
     final greetingLines = data.dialogue['greeting'];
     if (greetingLines == null || greetingLines.isEmpty) {
-      return 'Hello.';
+      return 'Hello! Welcome to our little town!';
     }
 
-    final level = friendship.level;
-    final available = greetingLines.where((l) => l.length > 0).toList();
-    if (available.isEmpty) return 'Hello.';
+    final available = greetingLines.where((l) => l.isNotEmpty).toList();
+    if (available.isEmpty) return 'Hello! Welcome to our little town!';
 
-    // Pick a line based on friendship level (simple rotation)
-    final index = (friendship.timesTalked % available.length);
+    final index = friendship.timesTalked % available.length;
     friendship.timesTalked++;
 
     return available[index];
+  }
+
+  /// Ends active conversation state for [npcId] so it resumes normal behavior.
+  void endConversation(String npcId) {
+    _components[npcId]?.endConversation();
   }
 
   @override
@@ -217,7 +241,7 @@ class NpcFeatureImpl implements NpcFeature {
       return GiftResult(
         success: false,
         friendshipChange: 0,
-        message: "${data.name} doesn't seem interested in that.",
+        message: "${data.name} smiles politely. 'Maybe try another gift!'",
       );
     }
 
@@ -228,7 +252,7 @@ class NpcFeatureImpl implements NpcFeature {
 
     final change = preference;
     final message = change > 0
-        ? "${data.name} seems pleased. Friendship +$change."
+        ? "${data.name} is happy! Friendship +$change."
         : "${data.name} accepts the gift politely.";
 
     return GiftResult(
@@ -249,9 +273,15 @@ class NpcFeatureImpl implements NpcFeature {
     for (final entry in json) {
       try {
         final friendship = NPCFriendship.fromJson(entry);
-        _friendships[friendship.npcId] = friendship;
-      } on AppException {
-        // Skip malformed entries safely.
+        if (friendship.npcId.isNotEmpty) {
+          _friendships[friendship.npcId] = friendship;
+        }
+      } on AppException catch (error, stackTrace) {
+        AppErrorHandler.instance.handle(
+          error,
+          code: 'NPC_FRIENDSHIP_PARSE_ERROR',
+          stackTrace: stackTrace,
+        );
       }
     }
   }

@@ -81,8 +81,15 @@ class FirebaseSaveSynchronizer implements SaveSynchronizer {
       }
 
       if (localWins) {
-        // Local is newer — upload to cloud.
-        await cloudRepository.upload(localSave);
+        // Local is newer — upload to cloud and update local sync timestamp.
+        final syncedSave = localSave.copyWith(lastSyncedAt: DateTime.now());
+        await cloudRepository.upload(syncedSave);
+        await localRepository.save(syncedSave);
+        return const SyncResult(
+          success: true,
+          localWins: true,
+          cloudWins: false,
+        );
       } else {
         // Cloud is newer — replace local with cloud.
         await localRepository.save(cloudSave);
@@ -92,8 +99,6 @@ class FirebaseSaveSynchronizer implements SaveSynchronizer {
           cloudWins: true,
         );
       }
-
-      return const SyncResult(success: true, localWins: true, cloudWins: false);
     } on AppException {
       rethrow;
     } catch (error) {

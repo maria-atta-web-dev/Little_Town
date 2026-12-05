@@ -1,50 +1,42 @@
 import 'package:my_little_town/features/npc/npc_data.dart';
 import 'package:my_little_town/features/npc/npc_impl.dart';
 
-/// Manages an active conversation with an NPC.
-///
-/// The dialogue system tracks the current node, line index, and friendship
-/// level to determine which dialogue lines are shown. It supports branching
-/// through [DialogueChoice] nodes and context-sensitive dialogue.
+/// Manages an active conversation with an NPC safely with friendly fallbacks
+/// and interactive topic options.
 class DialogueSystem {
   DialogueSystem({required this.npcFeature});
 
   final NpcFeature npcFeature;
 
-  /// The NPC currently being spoken to, or null if no conversation is active.
   String? _currentNpcId;
-
-  /// The current dialogue node id.
   String? _currentNodeId;
-
-  /// Index of the current line within the current node.
   int _lineIndex = 0;
 
-  /// Whether the conversation is currently active.
   bool get isActive => _currentNpcId != null;
-
-  /// The NPC currently being spoken to.
   String? get currentNpcId => _currentNpcId;
+  String? get currentContext => _currentNodeId;
 
-  /// The current dialogue line text, or null if the conversation has ended.
+  /// Current dialogue line text with safe non-null fallback while active.
   String? get currentLine {
     if (!isActive) return null;
     final data = npcFeature.npcData(_currentNpcId!);
-    if (data == null) return null;
+    if (data == null) {
+      return 'Hello! Nice to see you today.';
+    }
 
-    // Use the dialogue map directly: context -> lines.
-    // The "node" determines which context to use.
     final context = _currentNodeId ?? 'greeting';
-    final lines = data.dialogue[context];
-    if (lines == null || lines.isEmpty) return null;
+    final lines = data.dialogue[context] ?? data.dialogue['greeting'];
+    if (lines == null || lines.isEmpty) {
+      return data.introDialogue.isNotEmpty
+          ? data.introDialogue
+          : 'Hello! Welcome to our little town!';
+    }
 
-    final friendship = npcFeature.friendshipFor(_currentNpcId!);
-    final level = friendship.level;
+    final available = lines.where((l) => l.isNotEmpty).toList();
+    if (available.isEmpty) {
+      return 'Hello! Welcome to our little town!';
+    }
 
-    final available = lines.where((l) => l.length > 0).toList();
-    if (available.isEmpty) return null;
-
-    // Simple line rotation based on line index
     final index = _lineIndex % available.length;
     return available[index];
   }
@@ -53,7 +45,7 @@ class DialogueSystem {
   String? get npcName {
     if (!isActive) return null;
     final data = npcFeature.npcData(_currentNpcId!);
-    return data?.name;
+    return data?.name ?? 'Neighbor';
   }
 
   /// Whether there are more lines in the current conversation node.
@@ -64,20 +56,39 @@ class DialogueSystem {
     final context = _currentNodeId ?? 'greeting';
     final lines = data.dialogue[context];
     if (lines == null || lines.isEmpty) return false;
-    return _lineIndex + 1 < lines.length;
+    final availableCount = lines.where((l) => l.isNotEmpty).length;
+    return _lineIndex + 1 < availableCount;
   }
 
   /// Starts a conversation with [npcId].
   void start(String npcId) {
     final data = npcFeature.npcData(npcId);
-    if (data == null) return;
+    if (data == null) {
+      end();
+      return;
+    }
     _currentNpcId = npcId;
     _currentNodeId = 'greeting';
     _lineIndex = 0;
   }
 
-  /// Advances to the next dialogue line. Returns false when the conversation
-  /// should end (no more lines or the last line was shown).
+  /// Selects a topic node (`greeting`, `how_are_you`, `help`, `farewell`)
+  /// while keeping the conversation open cleanly.
+  void selectTopic(String topicContext) {
+    if (!isActive) return;
+    final data = npcFeature.npcData(_currentNpcId!);
+    if (data == null) return;
+    if (data.dialogue.containsKey(topicContext) &&
+        (data.dialogue[topicContext]?.isNotEmpty ?? false)) {
+      _currentNodeId = topicContext;
+      _lineIndex = 0;
+    } else {
+      _currentNodeId = 'greeting';
+      _lineIndex = 0;
+    }
+  }
+
+  /// Advances to the next dialogue line. Returns false when no more lines remain.
   bool advance() {
     if (!isActive) return false;
     _lineIndex++;
@@ -90,7 +101,9 @@ class DialogueSystem {
 
     final context = _currentNodeId ?? 'greeting';
     final lines = data.dialogue[context];
-    if (lines == null || lines.isEmpty || _lineIndex >= lines.length) {
+    final available =
+        lines?.where((l) => l.isNotEmpty).toList() ?? const <String>[];
+    if (available.isEmpty || _lineIndex >= available.length) {
       end();
       return false;
     }
@@ -99,30 +112,29 @@ class DialogueSystem {
   }
 
   /// Selects a dialogue choice and transitions to the next node.
-  ///
-  /// Returns false if no choice with [choiceId] exists in the current node.
   bool selectChoice(String choiceId) {
     if (!isActive) return false;
     final data = npcFeature.npcData(_currentNpcId!);
     if (data == null) return false;
-
-    // Apply friendship change from choice
-    final friendship = npcFeature.friendshipFor(_currentNpcId!);
-    // Note: DialogueChoice friendship changes are applied by the UI layer
-    // when rendering choices. Here we just advance the node.
+    if (choiceId.startsWith('topic_')) {
+      selectTopic(choiceId.substring('topic_'.length));
+      return true;
+    }
     _lineIndex = 0;
     return true;
   }
 
-  /// Ends the current conversation.
+  /// Ends the current conversation safely.
   void end() {
+    final activeId = _currentNpcId;
     _currentNpcId = null;
     _currentNodeId = null;
     _lineIndex = 0;
+    if (activeId != null && npcFeature is NpcFeatureImpl) {
+      (npcFeature as NpcFeatureImpl).endConversation(activeId);
+    }
   }
 
-  /// Returns the dialogue lines for [npcId] in [context], filtered by
-  /// friendship level.
   List<String> getDialogueLines(String npcId, String context) {
     final data = npcFeature.npcData(npcId);
     if (data == null) return const <String>[];
@@ -131,7 +143,6 @@ class DialogueSystem {
     return List.unmodifiable(lines);
   }
 
-  /// Returns available gift preferences for [npcId] as item id -> change.
   Map<String, int> getGiftPreferences(String npcId) {
     final data = npcFeature.npcData(npcId);
     if (data == null) return const <String, int>{};
@@ -140,10 +151,6 @@ class DialogueSystem {
 }
 
 /// Creates a simple dialogue tree from NPC data.
-///
-/// This is a helper that converts the flat dialogue map in [NPCData] into
-/// [DialogueNode] structures for more complex conversation flows in the
-/// future.
 List<DialogueNode> createDialogueNodes(NPCData npc, int friendshipLevel) {
   final nodes = <DialogueNode>[];
 
@@ -154,14 +161,9 @@ List<DialogueNode> createDialogueNodes(NPCData npc, int friendshipLevel) {
     DialogueNode(
       id: 'greeting',
       lines: greetingLines
-          .asMap()
-          .entries
           .map(
-            (e) => DialogueLine(
-              text: e.value,
-              context: 'greeting',
-              friendshipMin: 0,
-            ),
+            (text) =>
+                DialogueLine(text: text, context: 'greeting', friendshipMin: 0),
           )
           .toList(),
       choices: farewellLines
@@ -180,10 +182,10 @@ List<DialogueNode> createDialogueNodes(NPCData npc, int friendshipLevel) {
   );
 
   nodes.add(
-    DialogueNode(
+    const DialogueNode(
       id: 'end',
-      lines: const <DialogueLine>[],
-      choices: const <DialogueChoice>[],
+      lines: <DialogueLine>[],
+      choices: <DialogueChoice>[],
       isEnd: true,
     ),
   );

@@ -2,8 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
-import 'package:my_little_town/features/inventory/item.dart';
-import 'package:my_little_town/features/inventory/item_registry.dart';
 import 'package:my_little_town/features/shop/shop.dart';
 
 void main() {

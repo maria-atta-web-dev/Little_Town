@@ -426,6 +426,50 @@ ItemRegistry createDefaultItemRegistry() {
     ),
   );
 
+  // === ANIMAL PRODUCTS ===
+  registry.register(
+    Item(
+      id: 'animal_product_egg',
+      name: 'Fresh Egg',
+      description: 'A warm farm-fresh egg laid by a happy chicken.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFFF3CD),
+      buyValue: 30,
+      sellValue: 25,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'animal_product_milk',
+      name: 'Fresh Milk',
+      description: 'Creamy fresh milk from a well-fed dairy cow.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFAFAFA),
+      buyValue: 50,
+      sellValue: 40,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'animal_product_wool',
+      name: 'Soft Wool',
+      description: 'Fluffy, clean wool sheared from a cozy sheep.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFF3EFE6),
+      buyValue: 65,
+      sellValue: 55,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+
   // === COOKING INGREDIENTS ===
   registry.register(
     Item(

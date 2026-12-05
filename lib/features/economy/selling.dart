@@ -70,12 +70,10 @@ class SellableItem {
 /// to the player's balance.
 class SellingFeatureImpl implements SellingFeature {
   SellingFeatureImpl({
-    required EconomyFeature economy,
-    required InventoryFeature inventory,
-    required ItemRegistry itemRegistry,
-  }) : _economy = economy,
-       _inventory = inventory,
-       _itemRegistry = itemRegistry;
+    required this._economy,
+    required this._inventory,
+    required this._itemRegistry,
+  });
 
   final EconomyFeature _economy;
   final InventoryFeature _inventory;

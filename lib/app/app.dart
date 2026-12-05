@@ -5,15 +5,13 @@ import 'package:my_little_town/app/app_config.dart';
 import 'package:my_little_town/app/app_router.dart';
 import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/data/repositories/player_save_repository.dart';
+import 'package:my_little_town/presentation/screens/character_customization_screen.dart';
 import 'package:my_little_town/presentation/screens/game_screen.dart';
+import 'package:my_little_town/presentation/screens/onboarding_screen.dart';
 import 'package:my_little_town/presentation/screens/splash_screen.dart';
 import 'package:my_little_town/presentation/screens/start_menu_screen.dart';
 
 /// Root widget of My Little Town: Pixel Days.
-///
-/// Phase 1 wires the local save repository into the application shell and
-/// starts at the splash screen, which boots local persistence and then shows
-/// the start menu.
 class MyLittleTownApp extends StatelessWidget {
   const MyLittleTownApp({super.key, required this.localSaveRepository});
 
@@ -29,8 +27,21 @@ class MyLittleTownApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       routes: <String, WidgetBuilder>{
         AppRouter.startMenuRoute: (_) => const StartMenuScreen(),
-        AppRouter.gameRoute: (_) => const GameScreen(),
+        AppRouter.gameRoute: (ctx) {
+          final args = ModalRoute.of(ctx)?.settings.arguments;
+          final loadSave = args is Map && args['loadExistingSave'] == true;
+          return GameScreen(loadExistingSave: loadSave);
+        },
+        AppRouter.characterCustomizationRoute: (ctx) {
+          final args = ModalRoute.of(ctx)?.settings.arguments;
+          final startGameOnSave =
+              args is Map && args['startGameOnSave'] == true;
+          return CharacterCustomizationScreen(startGameOnSave: startGameOnSave);
+        },
+        AppRouter.onboardingRoute: (_) => const OnboardingScreen(),
       },
+      onUnknownRoute: (_) =>
+          MaterialPageRoute<void>(builder: (_) => const StartMenuScreen()),
       home: SplashScreen(localSaveRepository: localSaveRepository),
     );
   }

@@ -1,0 +1,162 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/features/cooking/cooking.dart';
+import 'package:my_little_town/features/crafting/crafting.dart';
+import 'package:my_little_town/features/economy/economy.dart';
+import 'package:my_little_town/features/farming/farming_system.dart';
+import 'package:my_little_town/features/inventory/inventory.dart';
+import 'package:my_little_town/features/player/player_model.dart';
+import 'package:my_little_town/presentation/screens/cooking_screen/cooking_screen.dart';
+import 'package:my_little_town/presentation/screens/crafting_screen/crafting_screen.dart';
+import 'package:my_little_town/presentation/screens/widgets/game_hud.dart';
+import 'package:my_little_town/presentation/screens/widgets/virtual_joystick.dart';
+
+void main() {
+  testWidgets(
+    'GameHUD fits 360x820 logical dp (1080x2460 @ 3x) without overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: GameHUD(
+              coins: 150,
+              day: 3,
+              timeOfDay: '14:25',
+              energy: 80,
+              onDirectionChanged: (_) {},
+              onInteract: () {},
+              onInventory: () {},
+              onSettings: () {},
+              onPause: () {},
+              onQuests: () {},
+              onCrafting: () {},
+              onCooking: () {},
+              onSelectHoe: () {},
+              onSelectWateringCan: () {},
+              onSelectHarvest: () {},
+              onSelectSeed: (_) {},
+              selectedTool: SelectedTool(
+                type: ToolType.seeds,
+                seedItemId: 'seed_turnip',
+              ),
+              seedQuantities: const {
+                'seed_turnip': 5,
+                'seed_carrot': 3,
+                'seed_tomato': 2,
+                'seed_potato': 1,
+                'seed_strawberry': 4,
+              },
+              feedbackMessage: 'Turnip Seeds selected.',
+              interactionLabel: 'Talk to Mara',
+              objectiveLabel: 'First Harvest (1/3)',
+              objectiveAngle: 0.75,
+              onCustomize: () {},
+              onSave: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('150'), findsOneWidget);
+      expect(find.text('Interact'), findsOneWidget);
+      expect(find.text('Talk to Mara'), findsOneWidget);
+      expect(find.text('First Harvest (1/3)'), findsOneWidget);
+    },
+  );
+
+  testWidgets('VirtualJoystick outputs negative X/Y for UP and LEFT drags', (
+    WidgetTester tester,
+  ) async {
+    MovementInput? lastInput;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: VirtualJoystick(
+              onDirectionChanged: (input) => lastInput = input,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final center = tester.getCenter(find.byType(VirtualJoystick));
+    await tester.dragFrom(center, const Offset(-30, -30));
+    await tester.pump();
+
+    expect(lastInput, isNotNull);
+    // On pan end it resets to zero, so test drag start + move via gesture
+    final gesture = await tester.startGesture(center);
+    await gesture.moveBy(const Offset(-25, -25));
+    await tester.pump();
+
+    expect(lastInput!.direction!.x, lessThan(0));
+    expect(lastInput!.direction!.y, lessThan(0));
+
+    await gesture.up();
+    await tester.pump();
+    expect(lastInput!.isMoving, isFalse);
+  });
+
+  testWidgets(
+    'CraftingScreen and CookingScreen lay out craftable/cookable buttons without crash',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final inventory = InventoryFeatureImpl();
+      inventory.add('material_wood', 20);
+      inventory.add('material_fiber', 20);
+      inventory.add('turnip', 5);
+      inventory.add('carrot', 5);
+
+      final crafting = CraftingFeatureImpl(
+        registry: createDefaultCraftingRegistry(),
+        inventory: inventory,
+      );
+      final cooking = CookingFeatureImpl(
+        registry: createDefaultCookingRecipeRegistry(),
+        inventory: inventory,
+        economy: EconomyFeatureImpl(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CraftingScreen(
+            craftingFeature: crafting,
+            inventory: inventory,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Craft'), findsWidgets);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CookingScreen(
+            cookingFeature: cooking,
+            inventory: inventory,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Cook'), findsWidgets);
+    },
+  );
+}

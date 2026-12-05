@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/core/audio/audio_manager.dart';
 import 'package:my_little_town/features/settings/settings.dart';
 
-/// A settings screen with music/SFX volume, mute, vibration, language, and
-/// cloud sync status.
-///
-/// All changes are applied immediately and persisted via the
-/// [SettingsFeature] implementation.
-class SettingsScreen extends StatelessWidget {
+/// Stateful settings screen with immediate UI updates, AudioManager sync,
+/// and Hive persistence.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
@@ -18,93 +17,169 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  Future<void> _persist() async {
+    AudioManager.instance
+      ..setMusicVolume(widget.settings.musicVolume)
+      ..setSfxVolume(widget.settings.sfxVolume)
+      ..setMuted(widget.settings.isMuted);
+    final s = widget.settings;
+    if (s is PersistedSettingsFeature) {
+      await s.save();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final settings = widget.settings;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Settings'),
-        leading: IconButton(icon: const Icon(Icons.close), onPressed: onClose),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: widget.onClose,
+        ),
       ),
-      body: ListView(
-        children: [
-          _buildSectionHeader(context, 'Audio'),
-          _buildVolumeSlider(
-            context,
-            label: 'Music',
-            icon: Icons.music_note,
-            value: settings.musicVolume,
-            onChanged: settings.setMusicVolume,
-            enabled: !settings.isMuted,
-          ),
-          _buildVolumeSlider(
-            context,
-            label: 'Sound Effects',
-            icon: Icons.volume_up,
-            value: settings.sfxVolume,
-            onChanged: settings.setSfxVolume,
-            enabled: !settings.isMuted,
-          ),
-          ListTile(
-            leading: const Icon(Icons.volume_off),
-            title: const Text('Mute All Audio'),
-            trailing: Switch(
-              value: settings.isMuted,
-              onChanged: settings.setMuted,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+          children: [
+            _buildSectionHeader(context, 'Audio'),
+            Container(
+              decoration: AppTheme.cozyCard(radius: 14),
+              child: Column(
+                children: [
+                  _buildVolumeSlider(
+                    context,
+                    label: 'Music',
+                    icon: Icons.music_note,
+                    value: settings.musicVolume,
+                    onChanged: (v) {
+                      setState(() => settings.setMusicVolume(v));
+                      _persist();
+                    },
+                    enabled: !settings.isMuted,
+                  ),
+                  _buildVolumeSlider(
+                    context,
+                    label: 'Sound Effects',
+                    icon: Icons.volume_up,
+                    value: settings.sfxVolume,
+                    onChanged: (v) {
+                      setState(() => settings.setSfxVolume(v));
+                      _persist();
+                    },
+                    enabled: !settings.isMuted,
+                  ),
+                  const Divider(height: 1, color: CozyPalette.sandBorder),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.volume_off,
+                      color: CozyPalette.forestGreen,
+                    ),
+                    title: const Text('Mute All Audio'),
+                    trailing: Switch(
+                      value: settings.isMuted,
+                      onChanged: (v) {
+                        setState(() => settings.setMuted(v));
+                        _persist();
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const Divider(height: 1),
-          _buildSectionHeader(context, 'Gameplay'),
-          ListTile(
-            leading: const Icon(Icons.vibration),
-            title: const Text('Vibration'),
-            subtitle: const Text('Haptic feedback on actions'),
-            trailing: Switch(
-              value: settings.vibrationEnabled,
-              onChanged: settings.setVibrationEnabled,
+            _buildSectionHeader(context, 'Gameplay'),
+            Container(
+              decoration: AppTheme.cozyCard(radius: 14),
+              child: ListTile(
+                leading: const Icon(
+                  Icons.vibration,
+                  color: CozyPalette.forestGreen,
+                ),
+                title: const Text('Vibration'),
+                subtitle: const Text('Haptic feedback on actions'),
+                trailing: Switch(
+                  value: settings.vibrationEnabled,
+                  onChanged: (v) {
+                    setState(() => settings.setVibrationEnabled(v));
+                    _persist();
+                  },
+                ),
+              ),
             ),
-          ),
-          const Divider(height: 1),
-          _buildSectionHeader(context, 'Language'),
-          ListTile(
-            leading: const Icon(Icons.language),
-            title: const Text('Language'),
-            subtitle: Text(settings.languageCode.toUpperCase()),
-            trailing: const Icon(Icons.keyboard_arrow_right),
-            onTap: () => _selectLanguage(context),
-          ),
-          const Divider(height: 1),
-          _buildSectionHeader(context, 'Save & Cloud'),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: const Text('Cloud Save Status'),
-            subtitle: const Text('Not configured'),
-            enabled: false,
-          ),
-          const Divider(height: 1),
-          _buildSectionHeader(context, 'About'),
-          ListTile(
-            leading: const Icon(Icons.info),
-            title: const Text('Version'),
-            subtitle: const Text('1.0.0+1'),
-            enabled: false,
-          ),
-          ListTile(
-            leading: const Icon(Icons.copyright),
-            title: const Text('Credits'),
-            subtitle: const Text('My Little Town: Pixel Days'),
-            onTap: () => _showCredits(context),
-          ),
-        ],
+            _buildSectionHeader(context, 'Language'),
+            Container(
+              decoration: AppTheme.cozyCard(radius: 14),
+              child: ListTile(
+                leading: const Icon(
+                  Icons.language,
+                  color: CozyPalette.forestGreen,
+                ),
+                title: const Text('Language'),
+                subtitle: Text(settings.languageCode.toUpperCase()),
+                trailing: const Icon(Icons.keyboard_arrow_right),
+                onTap: () => _selectLanguage(context),
+              ),
+            ),
+            _buildSectionHeader(context, 'Save & Cloud'),
+            Container(
+              decoration: AppTheme.cozyCard(radius: 14),
+              child: const ListTile(
+                leading: Icon(
+                  Icons.cloud_off_outlined,
+                  color: CozyPalette.inkMuted,
+                ),
+                title: Text('Cloud Save Status'),
+                subtitle: Text('Offline-first (configure Firebase to sync)'),
+                enabled: false,
+              ),
+            ),
+            _buildSectionHeader(context, 'About'),
+            Container(
+              decoration: AppTheme.cozyCard(radius: 14),
+              child: Column(
+                children: [
+                  const ListTile(
+                    leading: Icon(
+                      Icons.info_outline,
+                      color: CozyPalette.inkMuted,
+                    ),
+                    title: Text('Version'),
+                    subtitle: Text('1.0.0+1'),
+                    enabled: false,
+                  ),
+                  const Divider(height: 1, color: CozyPalette.sandBorder),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.copyright,
+                      color: CozyPalette.forestGreen,
+                    ),
+                    title: const Text('Credits'),
+                    subtitle: const Text('My Little Town: Pixel Days'),
+                    onTap: () => _showCredits(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildSectionHeader(BuildContext context, String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.titleMedium
-            ?.copyWith(fontWeight: FontWeight.w600),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: CozyPalette.forestGreen,
+        ),
       ),
     );
   }
@@ -117,58 +192,69 @@ class SettingsScreen extends StatelessWidget {
     required ValueChanged<double> onChanged,
     required bool enabled,
   }) {
-    return ListTile(
-      leading: Icon(icon, color: enabled ? null : Colors.grey),
-      title: Text(label),
-      subtitle: Text('${(value * 100).round()}%'),
-      trailing: SizedBox(
-        width: 200,
-        child: Slider(
-          value: value,
-          onChanged: enabled ? onChanged : null,
-          min: 0.0,
-          max: 1.0,
-          divisions: 20,
-          label: '${(value * 100).round()}%',
-        ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: enabled ? null : Colors.grey, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(label, style: const TextStyle(fontSize: 16)),
+              ),
+              Text('${(value * 100).round()}%'),
+            ],
+          ),
+          Slider(
+            value: value,
+            onChanged: enabled ? onChanged : null,
+            min: 0.0,
+            max: 1.0,
+            divisions: 20,
+            label: '${(value * 100).round()}%',
+          ),
+        ],
       ),
-      enabled: enabled,
     );
   }
 
   void _selectLanguage(BuildContext context) {
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Select Language'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
               title: const Text('English'),
-              trailing: settings.languageCode == 'en'
+              trailing: widget.settings.languageCode == 'en'
                   ? const Icon(Icons.check)
                   : null,
               onTap: () {
-                settings.setLanguageCode('en');
-                Navigator.pop(context);
+                setState(() => widget.settings.setLanguageCode('en'));
+                _persist();
+                Navigator.pop(dialogContext);
               },
             ),
             ListTile(
               title: const Text('Español'),
-              trailing: settings.languageCode == 'es'
+              trailing: widget.settings.languageCode == 'es'
                   ? const Icon(Icons.check)
                   : null,
               onTap: () {
-                settings.setLanguageCode('es');
-                Navigator.pop(context);
+                setState(() => widget.settings.setLanguageCode('es'));
+                _persist();
+                Navigator.pop(dialogContext);
               },
             ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Close'),
           ),
         ],
@@ -181,10 +267,9 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       applicationName: 'My Little Town: Pixel Days',
       applicationVersion: '1.0.0+1',
-      children: [
-        const Text(
+      children: const [
+        Text(
           'A cozy pixel farm life game built with Flutter and Flame.\n'
-          'All artwork is procedural (no external assets).\n'
           'Firebase integration prepared for cloud saves.',
         ),
       ],

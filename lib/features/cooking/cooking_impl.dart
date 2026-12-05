@@ -55,12 +55,10 @@ abstract class CookingFeature {
 /// Concrete implementation of [CookingFeature].
 class CookingFeatureImpl implements CookingFeature {
   CookingFeatureImpl({
-    required CookingRecipeRegistry registry,
-    required InventoryFeature inventory,
-    required EconomyFeature economy,
-  }) : _registry = registry,
-       _inventory = inventory,
-       _economy = economy;
+    required this._registry,
+    required this._inventory,
+    required this._economy,
+  });
 
   final CookingRecipeRegistry _registry;
   final InventoryFeature _inventory;

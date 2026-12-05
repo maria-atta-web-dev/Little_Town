@@ -1,7 +1,5 @@
 library;
 
-import 'package:flutter/material.dart';
-
 /// Category of a quest, used for filtering and tracking.
 enum QuestType {
   mainStory,

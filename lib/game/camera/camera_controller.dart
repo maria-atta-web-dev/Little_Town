@@ -4,34 +4,44 @@ import 'package:flame/components.dart';
 
 /// Camera controller contract for the game world.
 abstract class CameraController {
-  /// The underlying Flame camera component, if one has been created.
   CameraComponent? get camera;
-
-  /// Makes the camera follow [target].
   void follow(PositionComponent target);
-
-  /// Sets the world boundary rectangle that clamps the camera.
   void setWorldBounds(ui.Rect bounds);
-
-  /// The current world bounds, if any.
   ui.Rect? get worldBounds;
 }
 
-/// Default camera controller backed by Flame's camera component.
+/// Default camera controller backed by Flame's mounted [CameraComponent].
 ///
-/// The camera follows the assigned target with linear interpolation for
-/// smooth movement and is clamped within world bounds so it never shows
-/// empty space outside the playable area.
+/// Updates [CameraComponent.viewfinder] position smoothly with exponential
+/// interpolation and clamps within world bounds accounting for active zoom.
 class DefaultCameraController implements CameraController {
-  DefaultCameraController() : _camera = CameraComponent();
+  DefaultCameraController({this._camera});
 
-  final CameraComponent _camera;
+  CameraComponent? _camera;
   ui.Rect? _worldBounds;
   PositionComponent? _target;
   final double _followSpeed = 8.0;
 
   @override
   CameraComponent? get camera => _camera;
+
+  /// Attaches the Flame game's active [CameraComponent].
+  void attach(CameraComponent camera) {
+    _camera = camera;
+    _camera!.viewfinder.anchor = Anchor.center;
+    updateResponsiveZoom();
+    snapToTarget();
+  }
+
+  /// Adjusts camera zoom cleanly for mobile screen sizes (e.g. 360x820 dp).
+  void updateResponsiveZoom() {
+    final cam = _camera;
+    if (cam == null) return;
+    final viewSize = cam.viewport.size;
+    if (viewSize.x <= 0 || viewSize.y <= 0) return;
+    final minDim = viewSize.x < viewSize.y ? viewSize.x : viewSize.y;
+    cam.viewfinder.zoom = (minDim / 230.0).clamp(1.2, 2.2);
+  }
 
   @override
   void follow(PositionComponent target) {
@@ -46,39 +56,50 @@ class DefaultCameraController implements CameraController {
   @override
   ui.Rect? get worldBounds => _worldBounds;
 
-  /// Updates the camera position each frame, smoothly following the target
-  /// and clamping to world bounds.
+  /// Immediately centers the camera on the target without interpolation.
+  void snapToTarget() {
+    final cam = _camera;
+    final target = _target;
+    if (cam == null || target == null) return;
+    cam.viewfinder.position = _clampPosition(
+      target.position.x,
+      target.position.y,
+      cam,
+    );
+  }
+
+  /// Updates the camera viewfinder position each frame.
   void update(double dt) {
-    if (_target == null) {
+    final cam = _camera;
+    final target = _target;
+    if (cam == null || target == null) {
       return;
     }
 
-    final target = _target!;
-    final camera = _camera;
-    final viewport = camera.viewport;
-    final current = viewport.position;
-    final targetPosition = Vector2(target.position.x, target.position.y);
+    final current = cam.viewfinder.position;
+    final factor = (_followSpeed * dt).clamp(0.0, 1.0);
+    final nextX = current.x + (target.position.x - current.x) * factor;
+    final nextY = current.y + (target.position.y - current.y) * factor;
+    cam.viewfinder.position = _clampPosition(nextX, nextY, cam);
+  }
 
-    // Smoothly interpolate toward the target
-    final lerped = current + (targetPosition - current) * _followSpeed * dt;
-    viewport.position = lerped;
-
-    // Clamp to world bounds
-    if (_worldBounds != null) {
-      final bounds = _worldBounds!;
-      final size = viewport.size;
-      final halfWidth = size.x / 2;
-      final halfHeight = size.y / 2;
-      viewport.position = Vector2(
-        viewport.position.x.clamp(
-          bounds.left + halfWidth,
-          bounds.right - halfWidth,
-        ),
-        viewport.position.y.clamp(
-          bounds.top + halfHeight,
-          bounds.bottom - halfHeight,
-        ),
-      );
+  Vector2 _clampPosition(double x, double y, CameraComponent cam) {
+    if (_worldBounds == null) {
+      return Vector2(x, y);
     }
+    final bounds = _worldBounds!;
+    final viewSize = cam.viewport.size;
+    final zoom = cam.viewfinder.zoom > 0 ? cam.viewfinder.zoom : 1.0;
+    final halfW = (viewSize.x / 2) / zoom;
+    final halfH = (viewSize.y / 2) / zoom;
+
+    final clampedX = bounds.width <= halfW * 2
+        ? bounds.center.dx
+        : x.clamp(bounds.left + halfW, bounds.right - halfW);
+    final clampedY = bounds.height <= halfH * 2
+        ? bounds.center.dy
+        : y.clamp(bounds.top + halfH, bounds.bottom - halfH);
+
+    return Vector2(clampedX, clampedY);
   }
 }

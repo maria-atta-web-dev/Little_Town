@@ -1,20 +1,22 @@
 import 'package:my_little_town/core/constants/app_constants.dart';
 import 'package:my_little_town/core/errors/exceptions.dart';
+import 'package:my_little_town/features/character_customization/character_appearance.dart';
 
 /// Versioned player save model for My Little Town: Pixel Days.
 ///
-/// Phase 1 implements schema version [PlayerSave.currentSchemaVersion]. Future
-/// versions must add migration logic in [PlayerSave.fromJson] before raising
-/// the current version.
+/// Supports schema versions 1 through [PlayerSave.currentSchemaVersion]
+/// (v3 adds character appearance and in-game clock persistence).
 class PlayerSave {
   const PlayerSave({
     this.schemaVersion = kPlayerSaveSchemaVersion,
     this.playerId = kDefaultPlayerId,
     this.lastSavedAt,
     this.lastSyncedAt,
-    this.coins = 0,
+    this.coins = 100,
     this.experience = 0,
     this.energy = 100,
+    this.gameTimeDay = 1,
+    this.gameTimeSeconds = 6 * 60 * 60,
     this.inventory = const <String, int>{},
     this.farmPlots = const <Map<String, dynamic>>[],
     this.npcFriendships = const <Map<String, dynamic>>[],
@@ -26,68 +28,37 @@ class PlayerSave {
     this.weatherState = const <String, dynamic>{},
     this.seasonState = const <String, dynamic>{},
     this.playerPosition = const <String, dynamic>{},
+    this.characterAppearance,
   });
 
   /// Current schema version implemented by this build.
   static const int currentSchemaVersion = kPlayerSaveSchemaVersion;
 
-  /// Schema version of this save instance.
   final int schemaVersion;
-
-  /// Identifier of the player this save belongs to.
   final String playerId;
-
-  /// When the save was last written locally.
   final DateTime? lastSavedAt;
-
-  /// When the save was last uploaded to the cloud.
   final DateTime? lastSyncedAt;
-
-  /// Soft currency of the player.
   final int coins;
-
-  /// Experience / progress value of the player.
   final int experience;
-
-  /// Current player energy level.
   final int energy;
-
-  /// Simple inventory state: item id -> quantity.
+  final int gameTimeDay;
+  final int gameTimeSeconds;
   final Map<String, int> inventory;
-
-  /// Farm plot states serialized as JSON list.
   final List<Map<String, dynamic>> farmPlots;
-
-  /// NPC friendship states serialized as JSON list.
   final List<Map<String, dynamic>> npcFriendships;
-
-  /// Animal states serialized as JSON list.
   final List<Map<String, dynamic>> animalStates;
-
-  /// Quest states serialized as JSON list.
   final List<Map<String, dynamic>> questStates;
-
-  /// Crafting recipe states serialized as JSON list.
   final List<Map<String, dynamic>> recipeStates;
-
-  /// Cooking recipe states serialized as JSON list.
   final List<Map<String, dynamic>> cookingRecipeStates;
-
-  /// Fishing progress serialized as JSON list.
   final List<Map<String, dynamic>> fishingProgress;
-
-  /// Weather state serialized as JSON map.
   final Map<String, dynamic> weatherState;
-
-  /// Season state serialized as JSON map.
   final Map<String, dynamic> seasonState;
-
-  /// Player world position serialized as JSON map.
   final Map<String, dynamic> playerPosition;
+  final CharacterAppearance? characterAppearance;
 
   /// Creates a fresh save for a newly created player.
   factory PlayerSave.initial(String playerId) {
-    return PlayerSave(playerId: playerId);
+    return PlayerSave(playerId: playerId, coins: 0);
   }
 
   /// Creates a save instance from a decoded JSON map.
@@ -103,6 +74,14 @@ class PlayerSave {
       );
     }
 
+    final dynamic rawAppearance = json['characterAppearance'];
+    CharacterAppearance? appearance;
+    if (rawAppearance is Map) {
+      appearance = CharacterAppearance.fromJson(
+        Map<String, dynamic>.from(rawAppearance),
+      );
+    }
+
     return PlayerSave(
       schemaVersion: schemaVersion,
       playerId: json['playerId'] as String? ?? kDefaultPlayerId,
@@ -111,6 +90,8 @@ class PlayerSave {
       coins: _readInt(json, 'coins') ?? 0,
       experience: _readInt(json, 'experience') ?? 0,
       energy: _readInt(json, 'energy') ?? 100,
+      gameTimeDay: _readInt(json, 'gameTimeDay') ?? 1,
+      gameTimeSeconds: _readInt(json, 'gameTimeSeconds') ?? 6 * 60 * 60,
       inventory: _readStringIntMap(json, 'inventory'),
       farmPlots: _readPlotList(json, 'farmPlots'),
       npcFriendships: _readPlotList(json, 'npcFriendships'),
@@ -122,6 +103,7 @@ class PlayerSave {
       weatherState: _readStringDynamicMap(json, 'weatherState'),
       seasonState: _readStringDynamicMap(json, 'seasonState'),
       playerPosition: _readStringDynamicMap(json, 'playerPosition'),
+      characterAppearance: appearance,
     );
   }
 
@@ -135,6 +117,8 @@ class PlayerSave {
       'coins': coins,
       'experience': experience,
       'energy': energy,
+      'gameTimeDay': gameTimeDay,
+      'gameTimeSeconds': gameTimeSeconds,
       'inventory': inventory,
       'farmPlots': farmPlots,
       'npcFriendships': npcFriendships,
@@ -146,6 +130,8 @@ class PlayerSave {
       'weatherState': weatherState,
       'seasonState': seasonState,
       'playerPosition': playerPosition,
+      if (characterAppearance != null)
+        'characterAppearance': characterAppearance!.toJson(),
     };
   }
 
@@ -158,6 +144,8 @@ class PlayerSave {
     int? coins,
     int? experience,
     int? energy,
+    int? gameTimeDay,
+    int? gameTimeSeconds,
     Map<String, int>? inventory,
     List<Map<String, dynamic>>? farmPlots,
     List<Map<String, dynamic>>? npcFriendships,
@@ -169,6 +157,7 @@ class PlayerSave {
     Map<String, dynamic>? weatherState,
     Map<String, dynamic>? seasonState,
     Map<String, dynamic>? playerPosition,
+    CharacterAppearance? characterAppearance,
   }) {
     return PlayerSave(
       schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -178,6 +167,8 @@ class PlayerSave {
       coins: coins ?? this.coins,
       experience: experience ?? this.experience,
       energy: energy ?? this.energy,
+      gameTimeDay: gameTimeDay ?? this.gameTimeDay,
+      gameTimeSeconds: gameTimeSeconds ?? this.gameTimeSeconds,
       inventory: inventory ?? this.inventory,
       farmPlots: farmPlots ?? this.farmPlots,
       npcFriendships: npcFriendships ?? this.npcFriendships,
@@ -189,6 +180,7 @@ class PlayerSave {
       weatherState: weatherState ?? this.weatherState,
       seasonState: seasonState ?? this.seasonState,
       playerPosition: playerPosition ?? this.playerPosition,
+      characterAppearance: characterAppearance ?? this.characterAppearance,
     );
   }
 
@@ -198,7 +190,8 @@ class PlayerSave {
       other.schemaVersion == schemaVersion &&
       other.playerId == playerId &&
       other.coins == coins &&
-      other.experience == experience;
+      other.experience == experience &&
+      other.characterAppearance == characterAppearance;
 
   @override
   int get hashCode => Object.hash(
@@ -209,6 +202,7 @@ class PlayerSave {
     farmPlots,
     npcFriendships,
     animalStates,
+    characterAppearance,
   );
 
   static Map<String, dynamic> _readStringDynamicMap(
@@ -267,7 +261,10 @@ class PlayerSave {
   ) {
     final dynamic value = json[key];
     if (value is List) {
-      return value.whereType<Map<String, dynamic>>().toList();
+      return value
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
     }
     return const <Map<String, dynamic>>[];
   }

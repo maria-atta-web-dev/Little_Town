@@ -27,36 +27,18 @@ class WeatherData {
 
 /// Contract of the weather feature module.
 abstract class WeatherFeature {
-  /// Current weather type.
   WeatherType get currentWeather;
-
-  /// Current weather data.
   WeatherData get weatherData;
-
-  /// Seconds remaining in the current weather period.
   int get secondsRemaining;
-
-  /// Whether it is currently raining or stormy.
   bool get isRaining =>
       currentWeather == WeatherType.rainy ||
       currentWeather == WeatherType.stormy;
-
-  /// Whether weather should water crops automatically.
   bool get watersCrops => isRaining || currentWeather == WeatherType.stormy;
 
-  /// Advances the weather simulation by [dt] seconds.
   void advance(double dt);
-
-  /// Forces a specific [weatherType].
   void setWeather(WeatherType type, {int durationSeconds = 3600});
-
-  /// Returns the next weather type based on season and current weather.
   WeatherType nextWeather(String seasonId);
-
-  /// Serializes weather state to JSON.
   Map<String, dynamic> toJson();
-
-  /// Restores weather state from JSON.
   void fromJson(Map<String, dynamic> json);
 }
 
@@ -101,6 +83,7 @@ class WeatherFeatureImpl implements WeatherFeature {
 
   WeatherType _currentWeather = WeatherType.sunny;
   int _secondsRemaining = 3600;
+  double _dtAccumulator = 0.0;
 
   final Random _random = Random();
 
@@ -123,7 +106,13 @@ class WeatherFeatureImpl implements WeatherFeature {
 
   @override
   void advance(double dt) {
-    _secondsRemaining = (_secondsRemaining - dt.toInt()).clamp(
+    _dtAccumulator += dt;
+    if (_dtAccumulator < 1.0) {
+      return;
+    }
+    final wholeSeconds = _dtAccumulator.floor();
+    _dtAccumulator -= wholeSeconds;
+    _secondsRemaining = (_secondsRemaining - wholeSeconds).clamp(
       0,
       _secondsRemaining,
     );
@@ -134,8 +123,7 @@ class WeatherFeatureImpl implements WeatherFeature {
   }
 
   void _rollNewWeather() {
-    final season = 'spring';
-    final next = nextWeather(season);
+    final next = nextWeather('spring');
     setWeather(next, durationSeconds: _random.nextInt(3600) + 1800);
   }
 
@@ -143,6 +131,7 @@ class WeatherFeatureImpl implements WeatherFeature {
   void setWeather(WeatherType type, {int durationSeconds = 3600}) {
     _currentWeather = type;
     _secondsRemaining = durationSeconds;
+    _dtAccumulator = 0.0;
   }
 
   @override
@@ -197,7 +186,15 @@ class WeatherFeatureImpl implements WeatherFeature {
 
   @override
   void fromJson(Map<String, dynamic> json) {
-    _currentWeather = WeatherType.values[json['currentWeather'] as int];
-    _secondsRemaining = json['secondsRemaining'] as int;
+    final idx = (json['currentWeather'] as int? ?? 0).clamp(
+      0,
+      WeatherType.values.length - 1,
+    );
+    _currentWeather = WeatherType.values[idx];
+    _secondsRemaining = (json['secondsRemaining'] as int? ?? 3600).clamp(
+      0,
+      86400,
+    );
+    _dtAccumulator = 0.0;
   }
 }

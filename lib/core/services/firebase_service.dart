@@ -35,8 +35,17 @@ class FirebaseService {
   /// The initialization error, if any.
   Object? get initError => _initError;
 
-  /// The currently authenticated Firebase user, or null.
-  User? get currentUser => FirebaseAuth.instance.currentUser;
+  /// The currently authenticated Firebase user, or null when uninitialized.
+  User? get currentUser {
+    if (!_initialized || Firebase.apps.isEmpty) {
+      return null;
+    }
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } on Exception {
+      return null;
+    }
+  }
 
   /// Whether a user is currently signed in.
   bool get isSignedIn => currentUser != null;
@@ -57,7 +66,7 @@ class FirebaseService {
       await Firebase.initializeApp();
       _initialized = true;
       return const FirebaseInitResult(success: true);
-    } on Exception catch (error) {
+    } catch (error) {
       _initError = error;
       _initialized = false;
       return FirebaseInitResult(success: false, error: error);

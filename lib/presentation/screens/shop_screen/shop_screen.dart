@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/shop/shop.dart';
 
-/// Shop screen showing items for sale and purchase.
-///
-/// Displays shop listings with item names, descriptions, prices, and buy/sell
-/// buttons. Supports buying with quantity confirmation and selling from
-/// inventory.
+/// General store screen with high-contrast cards, responsive purchase panel,
+/// and buy/sell validation.
 class ShopScreen extends StatefulWidget {
   const ShopScreen({
     super.key,
@@ -51,13 +49,10 @@ class _ShopScreenState extends State<ShopScreen> {
 
   void _increaseQuantity() {
     final listing = _selectedListing;
-    if (listing == null) {
-      return;
-    }
+    if (listing == null) return;
     final maxQty = listing.availableQuantity ?? 99;
-    final newQty = (_buyQuantity + 1).clamp(1, maxQty);
     setState(() {
-      _buyQuantity = newQty;
+      _buyQuantity = (_buyQuantity + 1).clamp(1, maxQty);
     });
   }
 
@@ -69,9 +64,7 @@ class _ShopScreenState extends State<ShopScreen> {
 
   void _buySelected() {
     final listing = _selectedListing;
-    if (listing == null) {
-      return;
-    }
+    if (listing == null) return;
 
     final result = widget.shop.buy(listing.itemId, _buyQuantity);
 
@@ -100,14 +93,7 @@ class _ShopScreenState extends State<ShopScreen> {
 
   void _sellSelected() {
     final listing = _selectedListing;
-    if (listing == null || !listing.isSellable) {
-      return;
-    }
-
-    final item = widget.itemRegistry.itemById(listing.itemId);
-    if (item == null) {
-      return;
-    }
+    if (listing == null || !listing.isSellable) return;
 
     final quantity = widget.inventory.quantityOf(listing.itemId);
     if (quantity <= 0) {
@@ -120,18 +106,12 @@ class _ShopScreenState extends State<ShopScreen> {
     final result = widget.shop.sell(listing.itemId, quantity);
 
     setState(() {
-      switch (result.result) {
-        case ShopResult.success:
-          _message =
-              'Sold ${quantity}x ${listing.itemName} for ${result.totalEarnings} coins.';
-          _selectedListingId = null;
-        case ShopResult.insufficientFunds:
-        case ShopResult.inventoryFull:
-        case ShopResult.itemOutOfStock:
-        case ShopResult.invalidQuantity:
-        case ShopResult.itemNotFound:
-        case ShopResult.transactionFailed:
-          _message = 'Sell failed.';
+      if (result.result == ShopResult.success) {
+        _message =
+            'Sold ${quantity}x ${listing.itemName} for ${result.totalEarnings} coins.';
+        _selectedListingId = null;
+      } else {
+        _message = 'Sell failed.';
       }
     });
   }
@@ -142,36 +122,30 @@ class _ShopScreenState extends State<ShopScreen> {
     final quantityOwned = widget.inventory.quantityOf(listing.itemId);
 
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? Colors.green.withValues(alpha: 0.2)
-            : Colors.black.withValues(alpha: 0.2),
-        border: Border.all(
-          color: isSelected
-              ? Colors.green
-              : Colors.white.withValues(alpha: 0.3),
-          width: 2,
-        ),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+      decoration: AppTheme.cozyCard(selected: isSelected, radius: 12),
       child: ListTile(
         leading: Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: (item != null ? item.iconColor : Colors.white).withValues(
-              alpha: 0.8,
-            ),
+            color: item != null ? item.iconColor : Colors.grey,
             shape: BoxShape.circle,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x22000000),
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
           ),
           child: Icon(_iconForListing(listing), color: Colors.white, size: 20),
         ),
         title: Text(
           listing.itemName,
           style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
+            color: CozyPalette.inkDark,
+            fontWeight: FontWeight.w700,
             fontSize: 15,
           ),
         ),
@@ -180,54 +154,42 @@ class _ShopScreenState extends State<ShopScreen> {
           children: [
             Text(
               listing.description,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: CozyPalette.inkMuted, fontSize: 12),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            Row(
+            const SizedBox(height: 2),
+            Wrap(
+              spacing: 10,
               children: [
                 Text(
-                  '${listing.buyPrice} coins',
+                  'Buy: ${listing.buyPrice} coins',
                   style: const TextStyle(
-                    color: Colors.amber,
+                    color: CozyPalette.honeyGold,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (listing.sellPrice > 0) ...[
-                  const SizedBox(width: 12),
+                if (listing.sellPrice > 0)
                   Text(
                     'Sell: ${listing.sellPrice}',
-                    style: TextStyle(
-                      color: Colors.green.withValues(alpha: 0.8),
-                      fontSize: 11,
+                    style: const TextStyle(
+                      color: CozyPalette.forestGreen,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
-                const SizedBox(width: 12),
-                if (listing.availableQuantity != null)
+                if (quantityOwned > 0)
                   Text(
-                    'Stock: ${listing.availableQuantity}',
-                    style: TextStyle(
-                      color: listing.inStock
-                          ? Colors.white.withValues(alpha: 0.6)
-                          : Colors.red,
-                      fontSize: 11,
+                    'Owned: $quantityOwned',
+                    style: const TextStyle(
+                      color: CozyPalette.timberBrown,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
               ],
             ),
-            if (quantityOwned > 0)
-              Text(
-                'Owned: $quantityOwned',
-                style: TextStyle(
-                  color: Colors.cyan.withValues(alpha: 0.8),
-                  fontSize: 11,
-                ),
-              ),
           ],
         ),
         onTap: () => _selectListing(listing.itemId),
@@ -264,18 +226,29 @@ class _ShopScreenState extends State<ShopScreen> {
           onPressed: widget.onClose,
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.all(16),
+          Container(
+            margin: const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: CozyPalette.cardCream,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: CozyPalette.sandBorder),
+            ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.monetization_on, color: Colors.amber),
-                const SizedBox(width: 6),
+                const Icon(
+                  Icons.monetization_on,
+                  color: CozyPalette.honeyGold,
+                  size: 18,
+                ),
+                const SizedBox(width: 5),
                 Text(
                   '${widget.economy.coins}',
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    color: Colors.amber,
+                    color: CozyPalette.inkDark,
                   ),
                 ),
               ],
@@ -283,18 +256,21 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              itemCount: widget.shop.listings.length,
-              itemBuilder: (context, index) {
-                return _buildListingItem(widget.shop.listings[index]);
-              },
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: widget.shop.listings.length,
+                itemBuilder: (context, index) {
+                  return _buildListingItem(widget.shop.listings[index]);
+                },
+              ),
             ),
-          ),
-          if (listing != null) _buildPurchasePanel(listing),
-        ],
+            if (listing != null) _buildPurchasePanel(listing),
+          ],
+        ),
       ),
     );
   }
@@ -306,47 +282,51 @@ class _ShopScreenState extends State<ShopScreen> {
     final canSell = listing.isSellable && quantityOwned > 0;
 
     return Container(
-      padding: const EdgeInsets.all(16),
-      color: Colors.black.withValues(alpha: 0.2),
+      padding: const EdgeInsets.all(14),
+      decoration: const BoxDecoration(
+        color: CozyPalette.cardCream,
+        border: Border(top: BorderSide(color: CozyPalette.sandBorder)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x16000000),
+            blurRadius: 8,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             listing.itemName,
             style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
+              color: CozyPalette.inkDark,
+              fontSize: 17,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            listing.description,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.8),
-              fontSize: 13,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (listing.isBuyable) ...[
-                IconButton(
-                  icon: const Icon(Icons.remove, color: Colors.white),
+          const SizedBox(height: 8),
+          if (listing.isBuyable)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton.filledTonal(
+                  icon: const Icon(Icons.remove, color: CozyPalette.inkDark),
                   onPressed: _buyQuantity > 1 ? _decreaseQuantity : null,
                 ),
-                Text(
-                  '$_buyQuantity',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    '$_buyQuantity',
+                    style: const TextStyle(
+                      color: CozyPalette.inkDark,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.add, color: Colors.white),
+                IconButton.filledTonal(
+                  icon: const Icon(Icons.add, color: CozyPalette.inkDark),
                   onPressed: () {
                     final maxQty = listing.availableQuantity ?? 99;
                     if (_buyQuantity < maxQty) {
@@ -354,36 +334,36 @@ class _ShopScreenState extends State<ShopScreen> {
                     }
                   },
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Text(
                   'Total: $totalCost coins',
                   style: TextStyle(
-                    color: canAfford ? Colors.amber : Colors.red,
-                    fontSize: 16,
+                    color: canAfford
+                        ? CozyPalette.honeyGold
+                        : const Color(0xFFC62828),
+                    fontSize: 15,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: 12),
+            ),
+          const SizedBox(height: 10),
           Row(
             children: [
-              if (listing.isBuyable) ...[
+              if (listing.isBuyable)
                 Expanded(
                   child: ElevatedButton(
                     onPressed: canAfford ? _buySelected : null,
                     child: const Text('Buy'),
                   ),
                 ),
-              ],
               if (canSell) ...[
                 if (listing.isBuyable) const SizedBox(width: 8),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _sellSelected,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
+                      backgroundColor: CozyPalette.honeyGold,
                       foregroundColor: Colors.white,
                     ),
                     child: const Text('Sell All'),
@@ -394,17 +374,10 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
           if (_message.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                _message,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-                textAlign: TextAlign.center,
-              ),
+            Text(
+              _message,
+              style: const TextStyle(color: CozyPalette.inkMuted, fontSize: 12),
+              textAlign: TextAlign.center,
             ),
           ],
         ],

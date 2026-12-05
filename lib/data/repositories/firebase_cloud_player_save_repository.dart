@@ -28,14 +28,15 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
 
   FirebaseAuth get _authInstance => _auth ?? FirebaseAuth.instance;
 
-  /// Returns the authenticated user's UID, or falls back to the local
-  /// player ID when no user is signed in.
+  /// Returns the authenticated user's UID, or throws if unauthenticated.
   String get _playerId {
     final String? uid = _authInstance.currentUser?.uid;
-    if (uid != null && uid.isNotEmpty) {
-      return uid;
+    if (uid == null || uid.isEmpty) {
+      throw FirebaseNotConfiguredException(
+        message: 'User is not authenticated for cloud save access.',
+      );
     }
-    return kDefaultPlayerId;
+    return uid;
   }
 
   /// Returns the Firestore document reference for the player's save.
@@ -64,6 +65,8 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
         'coins': save.coins,
         'experience': save.experience,
         'energy': save.energy,
+        'gameTimeDay': save.gameTimeDay,
+        'gameTimeSeconds': save.gameTimeSeconds,
         'inventory': save.inventory,
         'farmPlots': save.farmPlots,
         'npcFriendships': save.npcFriendships,
@@ -75,6 +78,8 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
         'weatherState': save.weatherState,
         'seasonState': save.seasonState,
         'playerPosition': save.playerPosition,
+        if (save.characterAppearance != null)
+          'characterAppearance': save.characterAppearance!.toJson(),
       }, SetOptions(merge: true));
     } catch (error) {
       throw CloudSaveException(

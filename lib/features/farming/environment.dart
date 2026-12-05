@@ -1,530 +1,1399 @@
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
-
 import 'package:vector_math/vector_math.dart' as vector_math;
 
-/// A single solid object in the world with a hitbox for collision.
+/// A single world object with optional solid collision bounds that can differ
+/// from its full visual bounds for 2.5D depth occlusion (e.g. roofs/canopies).
 class WorldObject extends PositionComponent {
   WorldObject({
     required this.id,
     required ui.Rect hitbox,
+    ui.Rect? solidHitbox,
     this.isSolid = true,
     this.interactionLabel,
-  }) : super(
+    int? priority,
+  }) : _solidHitbox = solidHitbox,
+       super(
          position: vector_math.Vector2(hitbox.left, hitbox.top),
          size: vector_math.Vector2(hitbox.width, hitbox.height),
+         priority: priority ?? (hitbox.bottom).toInt(),
        );
 
   final String id;
   final bool isSolid;
   final String? interactionLabel;
+  final ui.Rect? _solidHitbox;
 
-  /// The world-space hitbox of this object.
   ui.Rect get hitbox =>
       ui.Rect.fromLTWH(position.x, position.y, size.x, size.y);
+
+  /// Solid collision rectangle(s) in world space.
+  List<ui.Rect> get solidHitboxes =>
+      isSolid ? <ui.Rect>[_solidHitbox ?? hitbox] : const <ui.Rect>[];
 }
 
-/// Renders a pixel-style farmhouse.
+/// Renders a stylized 2.5D farmhouse with warm stone plinth, porch steps,
+/// flower boxes, shingled roof, and dusk/night lit windows.
 class FarmhouseComponent extends WorldObject {
-  FarmhouseComponent({required ui.Rect hitbox})
-    : super(id: 'farmhouse', hitbox: hitbox, interactionLabel: 'Farmhouse');
+  FarmhouseComponent({required super.hitbox, this.isNightProvider})
+    : super(
+        id: 'farmhouse',
+        interactionLabel: 'Farmhouse',
+        solidHitbox: ui.Rect.fromLTWH(
+          hitbox.left + 4,
+          hitbox.top + hitbox.height * 0.38,
+          hitbox.width - 8,
+          hitbox.height * 0.62,
+        ),
+      );
+
+  final bool Function()? isNightProvider;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x38000000);
+  static final ui.Paint _wallPaint = ui.Paint()
+    ..color = const ui.Color(0xFFF2E6D6);
+  static final ui.Paint _wallShadePaint = ui.Paint()
+    ..color = const ui.Color(0xFFE0CEB8);
+  static final ui.Paint _plinthPaint = ui.Paint()
+    ..color = const ui.Color(0xFF968574);
+  static final ui.Paint _trimPaint = ui.Paint()
+    ..color = const ui.Color(0xFF6D4C3D);
+  static final ui.Paint _roofPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9E3B2B);
+  static final ui.Paint _roofLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFFBC513E);
+  static final ui.Paint _chimneyPaint = ui.Paint()
+    ..color = const ui.Color(0xFF7B4338);
+  static final ui.Paint _doorPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D3A29);
+  static final ui.Paint _knobPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFD54F);
+  static final ui.Paint _winPaint = ui.Paint()
+    ..color = const ui.Color(0xFF90D5F5);
+  static final ui.Paint _winLitPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFE082);
+  static final ui.Paint _flowerBoxPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4CAF50);
+  static final ui.Paint _blossomPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFF7043);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.1;
+  ui.Path? _roofPath;
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
+    final isNight = isNightProvider?.call() ?? false;
 
-    // Walls
-    paint.color = const ui.Color(0xFF8B4513);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.4, w, h * 0.6), paint);
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.87, w - 4, h * 0.17),
+      _shadowPaint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.72, h * 0.04, w * 0.11, h * 0.24),
+      _chimneyPaint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.70, h * 0.02, w * 0.15, 4),
+      _trimPaint,
+    );
 
-    // Roof
-    paint.color = const ui.Color(0xFF5D4037);
-    final roofPath = ui.Path()
-      ..moveTo(0, h * 0.4)
+    final wallRect = ui.Rect.fromLTWH(4, h * 0.40, w - 8, h * 0.60);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(wallRect, const ui.Radius.circular(2.5)),
+      _wallPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(4, h * 0.40, w - 8, 7), _wallShadePaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(4, h * 0.90, w - 8, h * 0.10),
+      _plinthPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(4, h * 0.40, w - 8, 4.5), _trimPaint);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(wallRect, const ui.Radius.circular(2.5)),
+      _outlinePaint,
+    );
+
+    _roofPath ??= ui.Path()
+      ..moveTo(-3, h * 0.44)
       ..lineTo(w * 0.5, 0)
-      ..lineTo(w, h * 0.4)
+      ..lineTo(w + 3, h * 0.44)
       ..close();
-    canvas.drawPath(roofPath, paint);
-
-    // Door
-    paint.color = const ui.Color(0xFF3E2723);
-    final doorW = w * 0.25;
-    final doorH = h * 0.3;
-    canvas.drawRect(
-      ui.Rect.fromLTWH((w - doorW) / 2, h * 0.7, doorW, doorH),
-      paint,
+    canvas.drawPath(_roofPath!, _roofPaint);
+    canvas.drawLine(
+      ui.Offset(w * 0.5, 2),
+      ui.Offset(w - 1, h * 0.42),
+      _roofLightPaint..strokeWidth = 2.0,
     );
+    canvas.drawLine(
+      ui.Offset(w * 0.24, h * 0.23),
+      ui.Offset(w * 0.76, h * 0.23),
+      _roofLightPaint..strokeWidth = 1.2,
+    );
+    canvas.drawLine(
+      ui.Offset(w * 0.12, h * 0.34),
+      ui.Offset(w * 0.88, h * 0.34),
+      _roofLightPaint..strokeWidth = 1.2,
+    );
+    canvas.drawPath(_roofPath!, _outlinePaint);
 
-    // Window
-    paint.color = const ui.Color(0xFF87CEEB);
-    final winW = w * 0.15;
-    final winH = h * 0.12;
-    canvas.drawRect(ui.Rect.fromLTWH(w * 0.15, h * 0.5, winW, winH), paint);
-    canvas.drawRect(ui.Rect.fromLTWH(w * 0.7, h * 0.5, winW, winH), paint);
+    final doorW = w * 0.22;
+    final doorH = h * 0.34;
+    final doorRect = ui.Rect.fromLTWH((w - doorW) / 2, h * 0.66, doorW, doorH);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(doorRect.left - 5, h * 0.96, doorW + 10, 6),
+      _plinthPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        doorRect.inflate(1.5),
+        const ui.Radius.circular(2),
+      ),
+      _trimPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(doorRect, const ui.Radius.circular(2)),
+      _doorPaint,
+    );
+    canvas.drawCircle(
+      ui.Offset(doorRect.right - 4, doorRect.center.dy),
+      1.7,
+      _knobPaint,
+    );
+    if (isNight) {
+      canvas.drawCircle(
+        ui.Offset(doorRect.left - 5, h * 0.68),
+        9.0,
+        _winLitPaint..color = const ui.Color(0x38FFE082),
+      );
+      _winLitPaint.color = const ui.Color(0xFFFFE082);
+    }
+    canvas.drawCircle(ui.Offset(doorRect.left - 5, h * 0.68), 2.4, _knobPaint);
+
+    final winW = w * 0.16;
+    final winH = h * 0.15;
+    for (final wx in <double>[w * 0.14, w * 0.70]) {
+      final winRect = ui.Rect.fromLTWH(wx, h * 0.52, winW, winH);
+      canvas.drawRect(winRect.inflate(1.5), _trimPaint);
+      canvas.drawRect(winRect, isNight ? _winLitPaint : _winPaint);
+      canvas.drawLine(
+        ui.Offset(winRect.center.dx, winRect.top),
+        ui.Offset(winRect.center.dx, winRect.bottom),
+        _trimPaint..strokeWidth = 1.0,
+      );
+      canvas.drawRect(
+        ui.Rect.fromLTWH(wx - 1.5, winRect.bottom + 1, winW + 3, 3.5),
+        _flowerBoxPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(wx + 4, winRect.bottom + 1),
+        1.4,
+        _blossomPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(wx + winW - 4, winRect.bottom + 1),
+        1.4,
+        _blossomPaint,
+      );
+    }
   }
 }
 
-/// Renders a pixel-style barn.
+/// Renders a 2.5D rustic red barn beside the animal pastures.
 class BarnComponent extends WorldObject {
-  BarnComponent({required ui.Rect hitbox})
-    : super(id: 'barn', hitbox: hitbox, interactionLabel: 'Barn');
+  BarnComponent({required super.hitbox})
+    : super(
+        id: 'barn',
+        interactionLabel: 'Barn',
+        solidHitbox: ui.Rect.fromLTWH(
+          hitbox.left + 4,
+          hitbox.top + hitbox.height * 0.36,
+          hitbox.width - 8,
+          hitbox.height * 0.64,
+        ),
+      );
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x36000000);
+  static final ui.Paint _wallPaint = ui.Paint()
+    ..color = const ui.Color(0xFFB33E30);
+  static final ui.Paint _plankPaint = ui.Paint()
+    ..color = const ui.Color(0xFF912C21)
+    ..strokeWidth = 1.0;
+  static final ui.Paint _roofPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _roofLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF795548);
+  static final ui.Paint _trimPaint = ui.Paint()
+    ..color = const ui.Color(0xFFF5EFE6);
+  static final ui.Paint _doorPaint = ui.Paint()
+    ..color = const ui.Color(0xFF795548);
+  static final ui.Paint _winPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFF59D);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+  ui.Path? _roofPath;
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
 
-    // Walls
-    paint.color = const ui.Color(0xFF795548);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.35, w, h * 0.65), paint);
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.86, w - 4, h * 0.18),
+      _shadowPaint,
+    );
+    final wall = ui.Rect.fromLTWH(4, h * 0.35, w - 8, h * 0.65);
+    canvas.drawRect(wall, _wallPaint);
+    for (double px = 12; px < w - 8; px += 8) {
+      canvas.drawLine(
+        ui.Offset(px, h * 0.38),
+        ui.Offset(px, h * 0.98),
+        _plankPaint,
+      );
+    }
+    canvas.drawRect(wall, _outlinePaint);
 
-    // Roof (red barn)
-    paint.color = const ui.Color(0xFF8E2424);
-    final roofPath = ui.Path()
-      ..moveTo(0, h * 0.35)
-      ..lineTo(w * 0.5, h * 0.1)
-      ..lineTo(w, h * 0.35)
+    _roofPath ??= ui.Path()
+      ..moveTo(-2, h * 0.39)
+      ..lineTo(w * 0.2, h * 0.14)
+      ..lineTo(w * 0.5, h * 0.02)
+      ..lineTo(w * 0.8, h * 0.14)
+      ..lineTo(w + 2, h * 0.39)
       ..close();
-    canvas.drawPath(roofPath, paint);
+    canvas.drawPath(_roofPath!, _roofPaint);
+    canvas.drawLine(
+      ui.Offset(w * 0.5, h * 0.03),
+      ui.Offset(w * 0.8, h * 0.15),
+      _roofLightPaint..strokeWidth = 2.0,
+    );
+    canvas.drawPath(_roofPath!, _outlinePaint);
 
-    // Barn doors
-    paint.color = const ui.Color(0xFF5D4037);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.25, h * 0.7, w * 0.5, h * 0.25),
-      paint,
+    final doorRect = ui.Rect.fromLTWH(w * 0.28, h * 0.62, w * 0.44, h * 0.38);
+    canvas.drawRect(doorRect.inflate(1.5), _trimPaint);
+    canvas.drawRect(doorRect, _doorPaint);
+    canvas.drawLine(
+      doorRect.topLeft,
+      doorRect.bottomRight,
+      _trimPaint..strokeWidth = 1.4,
+    );
+    canvas.drawLine(
+      doorRect.topRight,
+      doorRect.bottomLeft,
+      _trimPaint..strokeWidth = 1.4,
     );
 
-    // Window
-    paint.color = const ui.Color(0xFF87CEEB);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.1, h * 0.45, w * 0.15, h * 0.1),
-      paint,
+    final loftRect = ui.Rect.fromLTWH(w * 0.41, h * 0.19, w * 0.18, h * 0.13);
+    canvas.drawRect(loftRect.inflate(1.2), _trimPaint);
+    canvas.drawRect(loftRect, _winPaint);
+    canvas.drawLine(
+      ui.Offset(loftRect.center.dx, loftRect.top),
+      ui.Offset(loftRect.center.dx, loftRect.bottom),
+      _trimPaint..strokeWidth = 1.2,
     );
   }
 }
 
-/// Renders a pixel-style tree.
+/// Tree trunk + ground shadow component. Only the trunk base has solid
+/// collision so players can walk behind the foliage canopy rendered separately
+/// by [TreeCanopyComponent] for true 2.5D depth sorting.
 class TreeComponent extends WorldObject {
-  TreeComponent({required ui.Rect hitbox})
-    : super(id: 'tree', hitbox: hitbox, isSolid: true);
+  TreeComponent({required super.hitbox})
+    : super(
+        id: 'tree',
+        isSolid: true,
+        priority: (hitbox.bottom - 4).toInt(),
+        solidHitbox: ui.Rect.fromLTWH(
+          hitbox.left + hitbox.width * 0.36,
+          hitbox.top + hitbox.height * 0.74,
+          hitbox.width * 0.28,
+          hitbox.height * 0.22,
+        ),
+      );
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x3B000000);
+  static final ui.Paint _trunkPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _barkHighlightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF7D5A4A);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 0.9;
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
 
-    // Trunk
-    paint.color = const ui.Color(0xFF4E342E);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.4, h * 0.5, w * 0.2, h * 0.5),
-      paint,
+    canvas.drawOval(
+      ui.Rect.fromCenter(
+        center: ui.Offset(w / 2, h - 3),
+        width: w * 0.82,
+        height: h * 0.22,
+      ),
+      _shadowPaint,
     );
-
-    // Canopy
-    paint.color = const ui.Color(0xFF2E7D32);
-    final center = ui.Offset(w / 2, h * 0.3);
-    canvas.drawCircle(center, w * 0.45, paint);
+    final trunkRect = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(w * 0.38, h * 0.48, w * 0.24, h * 0.49),
+      const ui.Radius.circular(2.5),
+    );
+    canvas.drawRRect(trunkRect, _trunkPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.41, h * 0.50, w * 0.07, h * 0.43),
+      _barkHighlightPaint,
+    );
+    canvas.drawRRect(trunkRect, _outlinePaint);
   }
 }
 
-/// Renders a pixel-style bush.
-class BushComponent extends WorldObject {
-  BushComponent({required ui.Rect hitbox})
-    : super(id: 'bush', hitbox: hitbox, isSolid: true);
+/// Tree foliage canopy rendered with breeze sway and depth-sorted above the
+/// player when behind the trunk.
+class TreeCanopyComponent extends PositionComponent {
+  TreeCanopyComponent({required ui.Rect treeRect})
+    : super(
+        position: vector_math.Vector2(treeRect.left, treeRect.top),
+        size: vector_math.Vector2(treeRect.width, treeRect.height),
+        priority: (treeRect.bottom - 2).toInt(),
+      );
+
+  double _swayTime = 0.0;
+
+  static final ui.Paint _canopyDarkPaint = ui.Paint()
+    ..color = const ui.Color(0xFF1E5E24);
+  static final ui.Paint _canopyPaint = ui.Paint()
+    ..color = const ui.Color(0xFF2E7D32);
+  static final ui.Paint _canopyMidPaint = ui.Paint()
+    ..color = const ui.Color(0xFF43A047);
+  static final ui.Paint _canopyLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF66BB6A);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF1A3E1D)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 0.9;
+
+  void advanceSway(double dt) {
+    _swayTime = (_swayTime + dt) % 100.0;
+  }
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    final sway = sin(_swayTime * 1.6 + position.x * 0.05) * 1.1;
 
-    final paint = ui.Paint();
-    paint.color = const ui.Color(0xFF1B5E20);
-    final center = ui.Offset(size.x / 2, size.y / 2);
-    canvas.drawCircle(center, size.x / 2, paint);
+    canvas.save();
+    canvas.translate(sway, 0);
+    canvas.drawCircle(ui.Offset(w * 0.5, h * 0.37), w * 0.45, _canopyDarkPaint);
+    canvas.drawCircle(ui.Offset(w * 0.5, h * 0.37), w * 0.45, _outlinePaint);
+    canvas.drawCircle(ui.Offset(w * 0.32, h * 0.35), w * 0.27, _canopyPaint);
+    canvas.drawCircle(ui.Offset(w * 0.68, h * 0.35), w * 0.26, _canopyPaint);
+    canvas.drawCircle(ui.Offset(w * 0.5, h * 0.27), w * 0.37, _canopyMidPaint);
+    canvas.drawCircle(
+      ui.Offset(w * 0.43, h * 0.22),
+      w * 0.20,
+      _canopyLightPaint,
+    );
+    canvas.restore();
   }
 }
 
-/// Renders a pixel-style flower.
+/// Small decorative berry bush — non-blocking so the player walks smoothly.
+class BushComponent extends WorldObject {
+  BushComponent({required super.hitbox}) : super(id: 'bush', isSolid: false);
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x2E000000);
+  static final ui.Paint _bushDarkPaint = ui.Paint()
+    ..color = const ui.Color(0xFF1B5E20);
+  static final ui.Paint _bushPaint = ui.Paint()
+    ..color = const ui.Color(0xFF2E7D32);
+  static final ui.Paint _bushLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4CAF50);
+  static final ui.Paint _berryPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFF7043);
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final r = size.x / 2;
+    canvas.drawOval(
+      ui.Rect.fromCenter(
+        center: ui.Offset(r, size.y - 2),
+        width: size.x * 0.92,
+        height: size.y * 0.35,
+      ),
+      _shadowPaint,
+    );
+    canvas.drawCircle(ui.Offset(r, r * 1.05), r * 0.85, _bushDarkPaint);
+    canvas.drawCircle(ui.Offset(r * 0.68, r * 0.95), r * 0.56, _bushPaint);
+    canvas.drawCircle(ui.Offset(r * 1.32, r * 0.98), r * 0.52, _bushPaint);
+    canvas.drawCircle(ui.Offset(r * 0.9, r * 0.72), r * 0.58, _bushLightPaint);
+    canvas.drawCircle(ui.Offset(r * 0.68, r * 0.85), 1.5, _berryPaint);
+    canvas.drawCircle(ui.Offset(r * 1.22, r * 0.75), 1.5, _berryPaint);
+  }
+}
+
+/// Decorative swaying wildflower — never blocks movement.
 class FlowerComponent extends PositionComponent {
   FlowerComponent({required ui.Offset position, required this.color})
     : super(
         position: vector_math.Vector2(position.dx, position.dy),
-        size: vector_math.Vector2.all(6.0),
+        size: vector_math.Vector2.all(9.0),
+        priority: -24,
       );
 
   final ui.Color color;
+  double _swayTime = 0.0;
+  static final ui.Paint _petalPaint = ui.Paint();
+  static final ui.Paint _centerPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFEE58);
+
+  void advanceSway(double dt) {
+    _swayTime = (_swayTime + dt) % 100.0;
+  }
 
   @override
   void render(ui.Canvas canvas) {
-    final paint = ui.Paint()..color = color;
-    final center = ui.Offset(size.x / 2, size.y / 2);
-    canvas.drawCircle(center, 3.0, paint);
+    _petalPaint.color = color;
+    final sway = sin(_swayTime * 2.2 + position.x * 0.08) * 0.8;
+    final cx = size.x / 2 + sway;
+    final cy = size.y / 2;
+    canvas.drawCircle(ui.Offset(cx - 2.0, cy), 1.8, _petalPaint);
+    canvas.drawCircle(ui.Offset(cx + 2.0, cy), 1.8, _petalPaint);
+    canvas.drawCircle(ui.Offset(cx, cy - 2.0), 1.8, _petalPaint);
+    canvas.drawCircle(ui.Offset(cx, cy + 2.0), 1.8, _petalPaint);
+    canvas.drawCircle(ui.Offset(cx, cy), 1.5, _centerPaint);
   }
 }
 
-/// Renders a patch of grass.
+/// Decorative grass patch with gentle wind sway — never blocks movement.
 class GrassPatchComponent extends PositionComponent {
   GrassPatchComponent({required ui.Offset position, required this.patchSize})
     : super(
         position: vector_math.Vector2(position.dx, position.dy),
         size: vector_math.Vector2(patchSize.width, patchSize.height),
+        priority: -30,
       );
 
   final ui.Size patchSize;
+  double _swayTime = 0.0;
+  static final ui.Paint _grassPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5A9433);
+  static final ui.Paint _bladePaint = ui.Paint()
+    ..color = const ui.Color(0xFF84BC48)
+    ..strokeWidth = 1.2
+    ..strokeCap = ui.StrokeCap.round;
+
+  void advanceSway(double dt) {
+    _swayTime = (_swayTime + dt) % 100.0;
+  }
 
   @override
   void render(ui.Canvas canvas) {
-    final paint = ui.Paint()..color = const ui.Color(0xFF4CAF50);
-    final rect = ui.Rect.fromLTWH(0, 0, patchSize.width, patchSize.height);
     canvas.drawRRect(
-      ui.RRect.fromRectAndRadius(rect, const ui.Radius.circular(2.0)),
-      paint,
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(0, 0, patchSize.width, patchSize.height),
+        const ui.Radius.circular(6.0),
+      ),
+      _grassPaint,
+    );
+    final sway = sin(_swayTime * 2.0 + position.y * 0.05) * 0.9;
+    final midX = patchSize.width * 0.5;
+    final midY = patchSize.height * 0.6;
+    canvas.drawLine(
+      ui.Offset(midX - 3, midY + 2),
+      ui.Offset(midX - 4 + sway, midY - 4),
+      _bladePaint,
+    );
+    canvas.drawLine(
+      ui.Offset(midX + 2, midY + 2),
+      ui.Offset(midX + 3 + sway, midY - 5),
+      _bladePaint,
     );
   }
 }
 
-/// Renders a water tile with animated wave offset.
+/// Small decorative river pebble cluster — non-blocking environmental accent.
+class DecorativeStoneComponent extends PositionComponent {
+  DecorativeStoneComponent({required ui.Offset position})
+    : super(
+        position: vector_math.Vector2(position.dx, position.dy),
+        size: vector_math.Vector2(14, 10),
+        priority: -22,
+      );
+
+  static final ui.Paint _stoneDark = ui.Paint()
+    ..color = const ui.Color(0xFF7D7871);
+  static final ui.Paint _stoneLight = ui.Paint()
+    ..color = const ui.Color(0xFFA6A096);
+
+  @override
+  void render(ui.Canvas canvas) {
+    canvas.drawOval(const ui.Rect.fromLTWH(0, 3, 9, 6), _stoneDark);
+    canvas.drawOval(const ui.Rect.fromLTWH(1, 3, 7, 4), _stoneLight);
+    canvas.drawOval(const ui.Rect.fromLTWH(7, 5, 6, 4.5), _stoneDark);
+    canvas.drawOval(const ui.Rect.fromLTWH(8, 5, 4.5, 3), _stoneLight);
+  }
+}
+
+/// Physical 2.5D timber fence around the player's crop field with a wide open
+/// northern entrance matching the farmhouse path.
+class FarmFenceBorderComponent extends WorldObject {
+  FarmFenceBorderComponent({required super.hitbox})
+    : super(id: 'farm_fence_border', isSolid: true, priority: -15);
+
+  static const double gateGapLeft = 232.0;
+  static const double gateGapRight = 282.0;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x2B000000);
+  static final ui.Paint _railPaint = ui.Paint()
+    ..color = const ui.Color(0xFF8D6548);
+  static final ui.Paint _railLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFFA97D5D);
+  static final ui.Paint _postPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _capPaint = ui.Paint()
+    ..color = const ui.Color(0xFFBC9B84);
+
+  @override
+  List<ui.Rect> get solidHitboxes {
+    final l = position.x;
+    final t = position.y;
+    final r = l + size.x;
+    final b = t + size.y;
+    const thick = 7.0;
+    return <ui.Rect>[
+      ui.Rect.fromLTWH(l, t, gateGapLeft - l, thick),
+      ui.Rect.fromLTWH(gateGapRight, t, r - gateGapRight, thick),
+      ui.Rect.fromLTWH(l, b - thick, size.x, thick),
+      ui.Rect.fromLTWH(l, t, thick, size.y),
+      ui.Rect.fromLTWH(r - thick, t, thick, size.y),
+    ];
+  }
+
+  @override
+  void render(ui.Canvas canvas) {
+    final w = size.x;
+    final h = size.y;
+    final gapL = gateGapLeft - position.x;
+    final gapR = gateGapRight - position.x;
+
+    _drawHRail(canvas, 2, gapL, 1.8);
+    _drawHRail(canvas, 2, gapL, 5.0);
+    _drawHRail(canvas, gapR, w - 2, 1.8);
+    _drawHRail(canvas, gapR, w - 2, 5.0);
+    _drawHRail(canvas, 2, w - 2, h - 7.5);
+    _drawHRail(canvas, 2, w - 2, h - 4.2);
+    _drawVRail(canvas, 1.8, 2.0, h - 3);
+    _drawVRail(canvas, 4.2, 2.0, h - 3);
+    _drawVRail(canvas, w - 5.4, 2.0, h - 3);
+    _drawVRail(canvas, w - 3.0, 2.0, h - 3);
+
+    for (double x = 2.0; x <= w - 4; x += 26.0) {
+      if (x <= gapL - 2 || x >= gapR) {
+        _drawPost(canvas, x, 0.0);
+      }
+      _drawPost(canvas, x, h - 8.0);
+    }
+    _drawPost(canvas, gapL - 3, 0.0);
+    _drawPost(canvas, gapR, 0.0);
+    _drawPost(canvas, w - 6.0, 0.0);
+    _drawPost(canvas, w - 6.0, h - 8.0);
+
+    for (double y = 26.0; y < h - 10; y += 26.0) {
+      _drawPost(canvas, 1.0, y);
+      _drawPost(canvas, w - 6.0, y);
+    }
+  }
+
+  void _drawHRail(ui.Canvas canvas, double x1, double x2, double y) {
+    if (x2 <= x1) return;
+    canvas.drawRect(ui.Rect.fromLTWH(x1, y + 2, x2 - x1, 3.0), _shadowPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(x1, y, x2 - x1, 3.0), _railPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(x1, y, x2 - x1, 1.1), _railLightPaint);
+  }
+
+  void _drawVRail(ui.Canvas canvas, double x, double y1, double y2) {
+    canvas.drawRect(ui.Rect.fromLTWH(x, y1, 3.2, y2 - y1), _railPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(x, y1, 1.1, y2 - y1), _railLightPaint);
+  }
+
+  void _drawPost(ui.Canvas canvas, double x, double y) {
+    canvas.drawRect(ui.Rect.fromLTWH(x, y + 2, 5, 9), _shadowPaint);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(x, y, 5, 9),
+        const ui.Radius.circular(1.0),
+      ),
+      _postPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(x, y, 5, 2.2), _capPaint);
+  }
+}
+
+/// Cozy town street lamp with warm glow pool during dusk and night.
+class StreetLampComponent extends PositionComponent {
+  StreetLampComponent({required ui.Offset position, this.isNightProvider})
+    : super(
+        position: vector_math.Vector2(position.dx, position.dy),
+        size: vector_math.Vector2(12, 28),
+        priority: (position.dy + 26).toInt(),
+      );
+
+  final bool Function()? isNightProvider;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x30000000);
+  static final ui.Paint _postPaint = ui.Paint()
+    ..color = const ui.Color(0xFF37474F);
+  static final ui.Paint _lanternPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFE082);
+  static final ui.Paint _glowPaint = ui.Paint()
+    ..color = const ui.Color(0x38FFD54F);
+
+  @override
+  void render(ui.Canvas canvas) {
+    final isNight = isNightProvider?.call() ?? false;
+    final cx = size.x / 2;
+    if (isNight) {
+      canvas.drawCircle(ui.Offset(cx, 7), 24, _glowPaint);
+    }
+    canvas.drawOval(
+      ui.Rect.fromCenter(
+        center: ui.Offset(cx, size.y - 2),
+        width: 10,
+        height: 4,
+      ),
+      _shadowPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(cx - 1.5, 9, 3, size.y - 11), _postPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(cx - 3.5, 3, 7, 7), _postPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(cx - 2.2, 4.5, 4.4, 4.5), _lanternPaint);
+  }
+}
+
+/// Renders a water pond with animated wave highlights and leaves a walkable
+/// corridor under [bridgeRect] so players can cross the wooden bridge.
 class WaterComponent extends WorldObject {
-  WaterComponent({required ui.Rect hitbox, required this.animationTime})
-    : super(id: 'water', hitbox: hitbox);
+  WaterComponent({
+    required super.hitbox,
+    required this.animationTime,
+    this.bridgeRect,
+  }) : super(id: 'water', isSolid: true, priority: -20);
 
   double animationTime;
+  final ui.Rect? bridgeRect;
+
+  static final ui.Paint _shorePaint = ui.Paint()
+    ..color = const ui.Color(0xFF81D4FA);
+  static final ui.Paint _waterPaint = ui.Paint()
+    ..color = const ui.Color(0xFF198AC6);
+  static final ui.Paint _deepPaint = ui.Paint()
+    ..color = const ui.Color(0xFF0E6BA3);
+  static final ui.Paint _borderPaint = ui.Paint()
+    ..color = const ui.Color(0xFF6B5344)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 2.0;
+  static final ui.Paint _stonePaint = ui.Paint()
+    ..color = const ui.Color(0xFF9E9488);
+  static final ui.Paint _reedPaint = ui.Paint()
+    ..color = const ui.Color(0xFF33691E)
+    ..strokeWidth = 1.6;
+  static final ui.Paint _wavePaint = ui.Paint()
+    ..color = const ui.Color(0xB3E1F5FE)
+    ..strokeWidth = 1.8
+    ..strokeCap = ui.StrokeCap.round;
+  static final ui.Paint _lilyPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4CAF50);
+  static final ui.Paint _lotusPaint = ui.Paint()
+    ..color = const ui.Color(0xFFF48FB1);
 
   @override
-  void render(ui.Canvas canvas) {
-    final paint = ui.Paint();
-    final w = size.x;
-    final h = size.y;
-
-    // Water base
-    paint.color = const ui.Color(0xFF00695C);
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h), paint);
-
-    // Animated wave lines
-    paint.color = const ui.Color(0xFF00ACC1);
-    paint.style = ui.PaintingStyle.stroke;
-    paint.strokeWidth = 2.0;
-
-    final waveOffset = (animationTime * 50) % (w * 2);
-    for (int i = 0; i < 3; i++) {
-      final y = h * 0.3 + i * h * 0.25;
-      final path = ui.Path();
-      for (double x = 0; x <= w; x += 4) {
-        final waveY = y + (x + waveOffset + i * 40) % 20 - 10;
-        if (x == 0) {
-          path.moveTo(x, waveY);
-        } else {
-          path.lineTo(x, waveY);
-        }
-      }
-      canvas.drawPath(path, paint);
-    }
-  }
-}
-
-/// Renders a dirt path segment.
-class PathComponent extends WorldObject {
-  PathComponent({required ui.Rect hitbox}) : super(id: 'path', hitbox: hitbox);
-
-  @override
-  void render(ui.Canvas canvas) {
-    final paint = ui.Paint()..color = const ui.Color(0xFF795548);
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, size.x, size.y), paint);
-
-    // Path border
-    paint.color = const ui.Color(0xFF5D4037);
-    paint.style = ui.PaintingStyle.stroke;
-    paint.strokeWidth = 1.0;
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, size.x, size.y), paint);
-  }
-}
-
-/// Renders a wooden bridge.
-class BridgeComponent extends WorldObject {
-  BridgeComponent({required ui.Rect hitbox})
-    : super(id: 'bridge', hitbox: hitbox);
-
-  @override
-  void render(ui.Canvas canvas) {
-    final paint = ui.Paint();
-    final w = size.x;
-    final h = size.y;
-
-    // Bridge planks
-    paint.color = const ui.Color(0xFF8D6E63);
-    final plankH = h * 0.3;
-    for (int i = 0; i < 3; i++) {
-      canvas.drawRect(
-        ui.Rect.fromLTWH(0, i * plankH + h * 0.35, w, plankH),
-        paint,
+  List<ui.Rect> get solidHitboxes {
+    if (bridgeRect == null) return super.solidHitboxes;
+    final b = bridgeRect!;
+    final result = <ui.Rect>[];
+    if (b.left > hitbox.left) {
+      result.add(
+        ui.Rect.fromLTRB(hitbox.left, hitbox.top, b.left, hitbox.bottom),
       );
     }
+    if (b.right < hitbox.right) {
+      result.add(
+        ui.Rect.fromLTRB(b.right, hitbox.top, hitbox.right, hitbox.bottom),
+      );
+    }
+    return result;
+  }
 
-    // Rails
-    paint.color = const ui.Color(0xFF5D4037);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.3, w, 3), paint);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.95, w, 3), paint);
+  @override
+  void render(ui.Canvas canvas) {
+    final w = size.x;
+    final h = size.y;
+    final rect = ui.Rect.fromLTWH(0, 0, w, h);
+
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(rect, const ui.Radius.circular(18)),
+      _shorePaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        rect.deflate(3.5),
+        const ui.Radius.circular(15),
+      ),
+      _waterPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        rect.deflate(10),
+        const ui.Radius.circular(12),
+      ),
+      _deepPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(rect, const ui.Radius.circular(18)),
+      _borderPaint,
+    );
+
+    canvas.drawCircle(ui.Offset(w * 0.14, 3), 2.8, _stonePaint);
+    canvas.drawCircle(ui.Offset(w * 0.86, 4), 2.5, _stonePaint);
+    canvas.drawCircle(ui.Offset(w * 0.78, h - 3), 3.0, _stonePaint);
+    canvas.drawLine(ui.Offset(8, h * 0.28), ui.Offset(6, h * 0.14), _reedPaint);
+    canvas.drawLine(
+      ui.Offset(12, h * 0.30),
+      ui.Offset(13, h * 0.16),
+      _reedPaint,
+    );
+
+    final lilyBob = sin(animationTime * 2.2) * 1.1;
+    canvas.drawCircle(ui.Offset(w * 0.22, h * 0.72 + lilyBob), 4.5, _lilyPaint);
+    canvas.drawCircle(
+      ui.Offset(w * 0.22, h * 0.72 + lilyBob),
+      1.8,
+      _lotusPaint,
+    );
+    canvas.drawCircle(
+      ui.Offset(w * 0.78, h * 0.34 - lilyBob * 0.8),
+      3.8,
+      _lilyPaint,
+    );
+
+    final shift = (animationTime * 20) % (w - 24);
+    for (int i = 0; i < 3; i++) {
+      final y = h * (0.26 + i * 0.23);
+      final x = 12 + ((shift + i * 32) % (w - 30));
+      canvas.drawLine(ui.Offset(x, y), ui.Offset(x + 14, y), _wavePaint);
+    }
   }
 }
 
-/// Renders a pixel-style general store building.
+/// Renders a walkable dirt path segment.
+class PathComponent extends WorldObject {
+  PathComponent({required super.hitbox})
+    : super(id: 'path', isSolid: false, priority: -25);
+
+  static final ui.Paint _fillPaint = ui.Paint()
+    ..color = const ui.Color(0xFFC9A46B);
+  static final ui.Paint _innerPaint = ui.Paint()
+    ..color = const ui.Color(0xFFD6B580);
+  static final ui.Paint _pebblePaint = ui.Paint()
+    ..color = const ui.Color(0xFFB38D54);
+
+  @override
+  void render(ui.Canvas canvas) {
+    final rect = ui.Rect.fromLTWH(0, 0, size.x, size.y);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(rect, const ui.Radius.circular(8)),
+      _fillPaint,
+    );
+    if (size.x > 10 && size.y > 10) {
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          rect.deflate(3.5),
+          const ui.Radius.circular(5),
+        ),
+        _innerPaint,
+      );
+    }
+    canvas.drawCircle(
+      ui.Offset(size.x * 0.28, size.y * 0.35),
+      1.8,
+      _pebblePaint,
+    );
+    canvas.drawCircle(
+      ui.Offset(size.x * 0.72, size.y * 0.68),
+      1.5,
+      _pebblePaint,
+    );
+  }
+}
+
+/// Renders a walkable wooden bridge over the pond.
+class BridgeComponent extends WorldObject {
+  BridgeComponent({required super.hitbox})
+    : super(id: 'bridge', isSolid: false, priority: -15);
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x33000000);
+  static final ui.Paint _plankPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9C7868);
+  static final ui.Paint _plankLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFFB38F7E);
+  static final ui.Paint _railPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+
+  @override
+  void render(ui.Canvas canvas) {
+    final w = size.x;
+    final h = size.y;
+
+    canvas.drawRect(ui.Rect.fromLTWH(2, 3, w, h), _shadowPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h), _plankPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(w * 0.2, 0, w * 0.6, h), _plankLightPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, 3.5, h), _railPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(w - 3.5, 0, 3.5, h), _railPaint);
+    for (double y = 8; y < h; y += 10) {
+      canvas.drawLine(ui.Offset(3.5, y), ui.Offset(w - 3.5, y), _railPaint);
+    }
+    canvas.drawRect(const ui.Rect.fromLTWH(0, 0, 5, 4), _railPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(w - 5, 0, 5, 4), _railPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(0, h - 4, 5, 4), _railPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(w - 5, h - 4, 5, 4), _railPaint);
+  }
+}
+
+/// Renders the General Store with striped awning, sign, display crate, and steps.
 class GeneralStoreComponent extends WorldObject {
-  GeneralStoreComponent({required ui.Rect hitbox})
+  GeneralStoreComponent({required super.hitbox, this.isNightProvider})
     : super(
         id: 'general_store',
-        hitbox: hitbox,
         interactionLabel: 'General Store',
+        solidHitbox: ui.Rect.fromLTWH(
+          hitbox.left + 2,
+          hitbox.top + hitbox.height * 0.36,
+          hitbox.width - 4,
+          hitbox.height * 0.64,
+        ),
       );
+
+  final bool Function()? isNightProvider;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x36000000);
+  static final ui.Paint _wallPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFF1C7);
+  static final ui.Paint _plinthPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9C8B7A);
+  static final ui.Paint _roofPaint = ui.Paint()
+    ..color = const ui.Color(0xFF2E7D32);
+  static final ui.Paint _awningCreamPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFFCF5);
+  static final ui.Paint _signPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFD54F);
+  static final ui.Paint _trimPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _doorPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+  static final ui.Paint _winPaint = ui.Paint()
+    ..color = const ui.Color(0xFF90D5F5);
+  static final ui.Paint _winLitPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFE082);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+  ui.Path? _roofPath;
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
+    final isNight = isNightProvider?.call() ?? false;
 
-    // Walls
-    paint.color = const ui.Color(0xFF795548);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.3, w, h * 0.7), paint);
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.86, w - 4, h * 0.18),
+      _shadowPaint,
+    );
+    final wall = ui.Rect.fromLTWH(2, h * 0.34, w - 4, h * 0.66);
+    canvas.drawRect(wall, _wallPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(2, h * 0.90, w - 4, h * 0.10),
+      _plinthPaint,
+    );
+    canvas.drawRect(wall, _outlinePaint);
 
-    // Roof
-    paint.color = const ui.Color(0xFF5D4037);
-    final roofPath = ui.Path()
-      ..moveTo(0, h * 0.3)
+    _roofPath ??= ui.Path()
+      ..moveTo(-2, h * 0.37)
       ..lineTo(w * 0.5, 0)
-      ..lineTo(w, h * 0.3)
+      ..lineTo(w + 2, h * 0.37)
       ..close();
-    canvas.drawPath(roofPath, paint);
+    canvas.drawPath(_roofPath!, _roofPaint);
+    canvas.drawPath(_roofPath!, _outlinePaint);
 
-    // Store sign
-    paint.color = const ui.Color(0xFFFFD700);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.1, h * 0.05, w * 0.8, h * 0.1),
-      paint,
+    final awningY = h * 0.36;
+    final stripeW = (w - 4) / 6;
+    for (int i = 0; i < 6; i++) {
+      canvas.drawRect(
+        ui.Rect.fromLTWH(2 + i * stripeW, awningY, stripeW, h * 0.09),
+        i.isEven ? _roofPaint : _awningCreamPaint,
+      );
+    }
+
+    final signRect = ui.Rect.fromLTWH(w * 0.22, h * 0.20, w * 0.56, h * 0.12);
+    canvas.drawRect(signRect.inflate(1.2), _trimPaint);
+    canvas.drawRect(signRect, _signPaint);
+    canvas.drawLine(
+      ui.Offset(signRect.left + 6, signRect.center.dy),
+      ui.Offset(signRect.right - 6, signRect.center.dy),
+      _trimPaint..strokeWidth = 1.4,
     );
 
-    // Door
-    paint.color = const ui.Color(0xFF3E2723);
-    final doorW = w * 0.25;
-    final doorH = h * 0.3;
+    final doorRect = ui.Rect.fromLTWH(w * 0.38, h * 0.66, w * 0.24, h * 0.34);
     canvas.drawRect(
-      ui.Rect.fromLTWH((w - doorW) / 2, h * 0.7, doorW, doorH),
-      paint,
+      ui.Rect.fromLTWH(doorRect.left - 3, h * 0.96, doorRect.width + 6, 4.5),
+      _plinthPaint,
     );
+    canvas.drawRect(doorRect.inflate(1.2), _trimPaint);
+    canvas.drawRect(doorRect, _doorPaint);
+    canvas.drawCircle(
+      ui.Offset(doorRect.right - 4, doorRect.center.dy),
+      1.4,
+      _signPaint,
+    );
+    if (isNight) {
+      canvas.drawCircle(
+        ui.Offset(doorRect.left - 4, h * 0.68),
+        7.5,
+        _winLitPaint..color = const ui.Color(0x36FFE082),
+      );
+      _winLitPaint.color = const ui.Color(0xFFFFE082);
+    }
+    canvas.drawCircle(ui.Offset(doorRect.left - 4, h * 0.68), 2.0, _signPaint);
 
-    // Window
-    paint.color = const ui.Color(0xFF87CEEB);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.15, h * 0.45, w * 0.15, h * 0.12),
-      paint,
+    for (final wx in <double>[w * 0.11, w * 0.71]) {
+      final winRect = ui.Rect.fromLTWH(wx, h * 0.51, w * 0.18, h * 0.16);
+      canvas.drawRect(winRect.inflate(1.2), _trimPaint);
+      canvas.drawRect(winRect, isNight ? _winLitPaint : _winPaint);
+      canvas.drawLine(
+        ui.Offset(winRect.center.dx, winRect.top),
+        ui.Offset(winRect.center.dx, winRect.bottom),
+        _trimPaint..strokeWidth = 1.0,
+      );
+    }
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(w * 0.10, h * 0.84, w * 0.19, h * 0.14),
+        const ui.Radius.circular(1.5),
+      ),
+      _trimPaint,
     );
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.7, h * 0.45, w * 0.15, h * 0.12),
-      paint,
-    );
+    canvas.drawCircle(ui.Offset(w * 0.16, h * 0.87), 2.2, _signPaint);
+    canvas.drawCircle(ui.Offset(w * 0.23, h * 0.87), 2.2, _roofPaint);
   }
 }
 
-/// Renders a pixel-style villager house.
+/// Renders a distinct 2.5D villager cottage customized per villager ID with
+/// unique roof color, siding tint, porch step, flower boxes, and role props.
 class VillagerHouseComponent extends WorldObject {
-  VillagerHouseComponent({required ui.Rect hitbox, required this.npcId})
-    : super(id: 'house_$npcId', hitbox: hitbox, interactionLabel: 'Home');
+  VillagerHouseComponent({
+    required super.hitbox,
+    required this.npcId,
+    this.isNightProvider,
+  }) : super(
+         id: 'house_$npcId',
+         interactionLabel: 'Home',
+         solidHitbox: ui.Rect.fromLTWH(
+           hitbox.left + 3,
+           hitbox.top + hitbox.height * 0.38,
+           hitbox.width - 6,
+           hitbox.height * 0.62,
+         ),
+       );
 
-  /// The NPC who lives in this house.
   final String npcId;
+  final bool Function()? isNightProvider;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x33000000);
+  static final ui.Paint _wallPaint = ui.Paint();
+  static final ui.Paint _plinthPaint = ui.Paint()
+    ..color = const ui.Color(0xFFA19487);
+  static final ui.Paint _roofPaint = ui.Paint();
+  static final ui.Paint _trimPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+  static final ui.Paint _doorPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _winPaint = ui.Paint()
+    ..color = const ui.Color(0xFF90D5F5);
+  static final ui.Paint _winLitPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFE082);
+  static final ui.Paint _flowerPaint = ui.Paint()
+    ..color = const ui.Color(0xFF558B2F);
+  static final ui.Paint _accentPaint = ui.Paint();
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+  ui.Path? _roofPath;
+
+  (ui.Color roof, ui.Color wall, ui.Color accent) get _styleForNpc {
+    return switch (npcId) {
+      'npc_mayor_mara' => (
+        const ui.Color(0xFFA94438),
+        const ui.Color(0xFFFFF5E6),
+        const ui.Color(0xFFFFD54F),
+      ),
+      'npc_farmer_tom' => (
+        const ui.Color(0xFF4F7350),
+        const ui.Color(0xFFE7D6BE),
+        const ui.Color(0xFFE6BE53),
+      ),
+      'npc_resident_luna' => (
+        const ui.Color(0xFF7B578C),
+        const ui.Color(0xFFF9EFF6),
+        const ui.Color(0xFFF48FB1),
+      ),
+      'npc_carpenter_sam' => (
+        const ui.Color(0xFF4E6B8A),
+        const ui.Color(0xFFE8D9C5),
+        const ui.Color(0xFF8D6E63),
+      ),
+      'npc_gardener_elsa' => (
+        const ui.Color(0xFF548A5E),
+        const ui.Color(0xFFF2F5E8),
+        const ui.Color(0xFFFF7043),
+      ),
+      'npc_fisher_leo' => (
+        const ui.Color(0xFF7A5643),
+        const ui.Color(0xFFE3EDF2),
+        const ui.Color(0xFF42A5F5),
+      ),
+      _ => (
+        const ui.Color(0xFF8D4E3B),
+        const ui.Color(0xFFF3ECE6),
+        const ui.Color(0xFFFFCA28),
+      ),
+    };
+  }
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
+    final isNight = isNightProvider?.call() ?? false;
+    final style = _styleForNpc;
 
-    // Walls
-    paint.color = const ui.Color(0xFF8D6E63);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.35, w, h * 0.65), paint);
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.86, w - 4, h * 0.18),
+      _shadowPaint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.72, h * 0.06, w * 0.1, h * 0.22),
+      _trimPaint,
+    );
 
-    // Roof
-    paint.color = const ui.Color(0xFF4E342E);
-    final roofPath = ui.Path()
-      ..moveTo(0, h * 0.35)
-      ..lineTo(w * 0.5, h * 0.05)
-      ..lineTo(w, h * 0.35)
+    final wallRect = ui.Rect.fromLTWH(2, h * 0.36, w - 4, h * 0.64);
+    _wallPaint.color = style.$2;
+    canvas.drawRect(wallRect, _wallPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(2, h * 0.90, w - 4, h * 0.10),
+      _plinthPaint,
+    );
+    canvas.drawRect(wallRect, _outlinePaint);
+
+    _roofPath ??= ui.Path()
+      ..moveTo(-2, h * 0.40)
+      ..lineTo(w * 0.5, 0)
+      ..lineTo(w + 2, h * 0.40)
       ..close();
-    canvas.drawPath(roofPath, paint);
+    _roofPaint.color = style.$1;
+    canvas.drawPath(_roofPath!, _roofPaint);
+    canvas.drawLine(
+      ui.Offset(w * 0.22, h * 0.22),
+      ui.Offset(w * 0.78, h * 0.22),
+      _accentPaint
+        ..color = const ui.Color(0x30FFFFFF)
+        ..strokeWidth = 1.2,
+    );
+    canvas.drawPath(_roofPath!, _outlinePaint);
+    canvas.drawRect(ui.Rect.fromLTWH(2, h * 0.36, w - 4, 3.5), _trimPaint);
 
-    // Door
-    paint.color = const ui.Color(0xFF3E2723);
-    final doorW = w * 0.2;
-    final doorH = h * 0.25;
+    final doorRect = ui.Rect.fromLTWH(w * 0.4, h * 0.70, w * 0.2, h * 0.30);
     canvas.drawRect(
-      ui.Rect.fromLTWH((w - doorW) / 2, h * 0.75, doorW, doorH),
-      paint,
+      ui.Rect.fromLTWH(doorRect.left - 3, h * 0.96, doorRect.width + 6, 4),
+      _plinthPaint,
     );
+    canvas.drawRect(doorRect.inflate(1.0), _trimPaint);
+    canvas.drawRect(doorRect, _doorPaint);
+    _accentPaint.color = const ui.Color(0xFFFFD54F);
+    canvas.drawCircle(
+      ui.Offset(doorRect.right - 3, doorRect.center.dy),
+      1.2,
+      _accentPaint,
+    );
+    if (isNight) {
+      canvas.drawCircle(
+        ui.Offset(doorRect.left - 3.5, h * 0.72),
+        6.5,
+        _winLitPaint..color = const ui.Color(0x36FFE082),
+      );
+      _winLitPaint.color = const ui.Color(0xFFFFE082);
+    }
 
-    // Window
-    paint.color = const ui.Color(0xFF87CEEB);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.15, h * 0.5, w * 0.12, h * 0.1),
-      paint,
-    );
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.73, h * 0.5, w * 0.12, h * 0.1),
-      paint,
-    );
+    _accentPaint.color = style.$3;
+    canvas.drawCircle(ui.Offset(w * 0.5, h * 0.22), 3.0, _accentPaint);
+
+    for (final wx in <double>[w * 0.14, w * 0.71]) {
+      final winRect = ui.Rect.fromLTWH(wx, h * 0.50, w * 0.15, h * 0.14);
+      canvas.drawRect(winRect.inflate(1.0), _trimPaint);
+      canvas.drawRect(winRect, isNight ? _winLitPaint : _winPaint);
+      canvas.drawLine(
+        ui.Offset(winRect.center.dx, winRect.top),
+        ui.Offset(winRect.center.dx, winRect.bottom),
+        _trimPaint..strokeWidth = 0.9,
+      );
+      canvas.drawRect(
+        ui.Rect.fromLTWH(wx - 1, winRect.bottom + 1, w * 0.15 + 2, 2.5),
+        _flowerPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(wx + w * 0.075, winRect.bottom + 1.5),
+        1.4,
+        _accentPaint,
+      );
+    }
+
+    switch (npcId) {
+      case 'npc_farmer_tom':
+        _accentPaint.color = const ui.Color(0xFF795548);
+        canvas.drawCircle(ui.Offset(w * 0.83, h * 0.86), 2.3, _accentPaint);
+        canvas.drawCircle(ui.Offset(w * 0.89, h * 0.86), 2.3, _accentPaint);
+        canvas.drawCircle(ui.Offset(w * 0.86, h * 0.80), 2.3, _accentPaint);
+      case 'npc_gardener_elsa':
+        canvas.drawCircle(ui.Offset(w * 0.18, h * 0.88), 3.0, _flowerPaint);
+        canvas.drawCircle(ui.Offset(w * 0.82, h * 0.88), 3.0, _flowerPaint);
+        _accentPaint.color = const ui.Color(0xFFFF7043);
+        canvas.drawCircle(ui.Offset(w * 0.18, h * 0.86), 1.4, _accentPaint);
+        canvas.drawCircle(ui.Offset(w * 0.82, h * 0.86), 1.4, _accentPaint);
+      case 'npc_fisher_leo':
+        _accentPaint.color = const ui.Color(0xFFFF7043);
+        canvas.drawCircle(ui.Offset(w * 0.83, h * 0.74), 3.2, _accentPaint);
+        _accentPaint.color = const ui.Color(0xFFFFFFFF);
+        canvas.drawCircle(ui.Offset(w * 0.83, h * 0.74), 1.5, _accentPaint);
+      case 'npc_carpenter_sam':
+        _accentPaint.color = const ui.Color(0xFFA1785A);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(w * 0.10, h * 0.82, w * 0.22, 3.0),
+          _accentPaint,
+        );
+        canvas.drawRect(
+          ui.Rect.fromLTWH(w * 0.12, h * 0.87, w * 0.18, 3.0),
+          _accentPaint,
+        );
+      case 'npc_resident_luna':
+        _accentPaint.color = const ui.Color(0xFFFFD54F);
+        canvas.drawCircle(ui.Offset(w * 0.5, h * 0.14), 2.0, _accentPaint);
+        _accentPaint.color = const ui.Color(0xFFF48FB1);
+        canvas.drawCircle(ui.Offset(w * 0.22, h * 0.88), 2.2, _accentPaint);
+      case 'npc_mayor_mara':
+        _accentPaint.color = const ui.Color(0xFFFFD54F);
+        canvas.drawCircle(ui.Offset(w * 0.30, h * 0.76), 2.1, _accentPaint);
+        canvas.drawCircle(ui.Offset(w * 0.70, h * 0.76), 2.1, _accentPaint);
+    }
   }
 }
 
 /// Renders a town notice board.
 class NoticeBoardComponent extends WorldObject {
-  NoticeBoardComponent({required ui.Rect hitbox})
+  NoticeBoardComponent({required super.hitbox})
     : super(
         id: 'notice_board',
-        hitbox: hitbox,
         isSolid: false,
         interactionLabel: 'Notice Board',
       );
 
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x2E000000);
+  static final ui.Paint _woodPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _boardPaint = ui.Paint()
+    ..color = const ui.Color(0xFF8D6E63);
+  static final ui.Paint _paperPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFFCF5);
+  static final ui.Paint _pinPaint = ui.Paint()
+    ..color = const ui.Color(0xFFD84315);
+
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
-
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
-
-    // Post
-    paint.color = const ui.Color(0xFF5D4037);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.45, h * 0.5, w * 0.1, h * 0.5),
-      paint,
-    );
-
-    // Board
-    paint.color = const ui.Color(0xFF3E2723);
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h * 0.5), paint);
-
-    // Papers
-    paint.color = const ui.Color(0xFFFFFFFF);
-    canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.1, h * 0.1, w * 0.8, h * 0.15),
-      paint,
+    canvas.drawOval(
+      ui.Rect.fromLTWH(w * 0.2, h * 0.88, w * 0.6, h * 0.16),
+      _shadowPaint,
     );
     canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.1, h * 0.3, w * 0.8, h * 0.15),
-      paint,
+      ui.Rect.fromLTWH(w * 0.42, h * 0.5, w * 0.16, h * 0.5),
+      _woodPaint,
     );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(0, 0, w, h * 0.58),
+        const ui.Radius.circular(2),
+      ),
+      _woodPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(2, 3, w - 4, h * 0.52 - 2), _boardPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.14, h * 0.10, w * 0.34, h * 0.28),
+      _paperPaint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w * 0.54, h * 0.14, w * 0.32, h * 0.24),
+      _paperPaint,
+    );
+    canvas.drawCircle(ui.Offset(w * 0.31, h * 0.12), 1.3, _pinPaint);
+    canvas.drawCircle(ui.Offset(w * 0.70, h * 0.16), 1.3, _pinPaint);
   }
 }
 
 /// Renders a park bench.
 class ParkBenchComponent extends WorldObject {
-  ParkBenchComponent({required ui.Rect hitbox})
-    : super(
-        id: 'park_bench',
-        hitbox: hitbox,
-        isSolid: false,
-        interactionLabel: 'Park Bench',
-      );
+  ParkBenchComponent({required super.hitbox})
+    : super(id: 'park_bench', isSolid: false, interactionLabel: 'Park Bench');
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x2E000000);
+  static final ui.Paint _darkWoodPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+  static final ui.Paint _seatPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9C7868);
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
-
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
-
-    // Legs
-    paint.color = const ui.Color(0xFF5D4037);
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.85, w - 4, h * 0.2),
+      _shadowPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(1, 0, w - 2, h * 0.50),
+        const ui.Radius.circular(2),
+      ),
+      _darkWoodPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(3, h * 0.14, w - 6, h * 0.12), _seatPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.52, w, h * 0.26), _seatPaint);
     canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.15, h * 0.7, w * 0.1, h * 0.3),
-      paint,
+      ui.Rect.fromLTWH(w * 0.14, h * 0.78, w * 0.12, h * 0.22),
+      _darkWoodPaint,
     );
     canvas.drawRect(
-      ui.Rect.fromLTWH(w * 0.75, h * 0.7, w * 0.1, h * 0.3),
-      paint,
+      ui.Rect.fromLTWH(w * 0.74, h * 0.78, w * 0.12, h * 0.22),
+      _darkWoodPaint,
     );
-
-    // Seat
-    paint.color = const ui.Color(0xFF795548);
-    canvas.drawRect(ui.Rect.fromLTWH(0, h * 0.65, w, h * 0.1), paint);
-
-    // Backrest
-    paint.color = const ui.Color(0xFF5D4037);
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h * 0.65), paint);
   }
 }
 
 /// Renders a community garden plot.
 class CommunityGardenComponent extends WorldObject {
-  CommunityGardenComponent({required ui.Rect hitbox})
+  CommunityGardenComponent({required super.hitbox})
     : super(
         id: 'community_garden',
-        hitbox: hitbox,
         isSolid: false,
         interactionLabel: 'Community Garden',
+        priority: -18,
       );
+
+  static final ui.Paint _borderPaint = ui.Paint()
+    ..color = const ui.Color(0xFF6D4C3D)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 3.0;
+  static final ui.Paint _soilPaint = ui.Paint()
+    ..color = const ui.Color(0xFF6D4C41);
+  static final ui.Paint _plantPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4CAF50);
+  static final ui.Paint _plantLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF8BC34A);
+  static final ui.Paint _flowerPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFF7043);
+  static final ui.Paint _flowerGoldPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFD54F);
 
   @override
   void render(ui.Canvas canvas) {
     super.render(canvas);
-
-    final paint = ui.Paint();
     final w = size.x;
     final h = size.y;
+    final rect = ui.Rect.fromLTWH(0, 0, w, h);
+    canvas.drawRect(rect, _soilPaint);
+    canvas.drawRect(rect, _borderPaint);
 
-    // Garden border
-    paint.color = const ui.Color(0xFF5D4037);
-    paint.style = ui.PaintingStyle.stroke;
-    paint.strokeWidth = 2.0;
-    canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h), paint);
-
-    // Plants
-    paint.color = const ui.Color(0xFF4CAF50);
     for (int i = 0; i < 4; i++) {
       for (int j = 0; j < 3; j++) {
-        canvas.drawCircle(
-          ui.Offset(w * 0.2 + i * w * 0.2, h * 0.2 + j * h * 0.3),
-          w * 0.06,
-          paint,
-        );
+        final cx = w * 0.2 + i * w * 0.2;
+        final cy = h * 0.2 + j * h * 0.3;
+        canvas.drawCircle(ui.Offset(cx, cy), 5.2, _plantPaint);
+        canvas.drawCircle(ui.Offset(cx - 1.2, cy - 1.2), 2.4, _plantLightPaint);
       }
     }
-
-    // Flowers
-    paint.color = const ui.Color(0xFFFF5722);
-    canvas.drawCircle(ui.Offset(w * 0.1, h * 0.1), w * 0.05, paint);
-    canvas.drawCircle(ui.Offset(w * 0.9, h * 0.9), w * 0.05, paint);
+    canvas.drawCircle(ui.Offset(w * 0.12, h * 0.15), 3.6, _flowerPaint);
+    canvas.drawCircle(ui.Offset(w * 0.88, h * 0.85), 3.6, _flowerPaint);
+    canvas.drawCircle(ui.Offset(w * 0.88, h * 0.15), 3.2, _flowerGoldPaint);
   }
 }
 
 /// Manages all environment objects in the game world.
 class EnvironmentManager extends Component {
-  EnvironmentManager();
+  EnvironmentManager({this.isNightProvider});
 
+  final bool Function()? isNightProvider;
   final List<WorldObject> _objects = <WorldObject>[];
+  final List<TreeCanopyComponent> _canopies = <TreeCanopyComponent>[];
+  final List<FlowerComponent> _flowers = <FlowerComponent>[];
+  final List<GrassPatchComponent> _grassPatches = <GrassPatchComponent>[];
+  bool _farmInitialized = false;
+  bool _townInitialized = false;
 
-  /// All environment objects.
+  static const ui.Rect farmPlotFenceRect = ui.Rect.fromLTWH(44, 466, 282, 194);
+  static const ui.Rect pondRect = ui.Rect.fromLTWH(542, 412, 120, 72);
+  static const ui.Rect bridgeRect = ui.Rect.fromLTWH(584, 412, 36, 72);
+
   List<WorldObject> get objects => List.unmodifiable(_objects);
 
-  /// All solid object hitboxes for collision detection.
-  List<ui.Rect> get solidHitboxes =>
-      _objects.where((o) => o.isSolid).map((o) => o.hitbox).toList();
+  List<ui.Rect> get solidHitboxes {
+    final result = <ui.Rect>[];
+    for (final obj in _objects) {
+      result.addAll(obj.solidHitboxes);
+    }
+    return result;
+  }
 
-  /// Returns the object at [worldPosition] if within [range], else null.
   WorldObject? objectNear(vector_math.Vector2 worldPosition, double range) {
     for (final obj in _objects) {
       final center = obj.hitbox.center;
@@ -546,111 +1415,142 @@ class EnvironmentManager extends Component {
 
   /// Initializes the starting farm environment.
   void initializeStartingFarm() {
+    if (_farmInitialized) return;
+    _farmInitialized = true;
+    _addPaths();
+    _addFarmFenceBorder();
     _addFarmhouse();
     _addBarn();
     _addTrees();
     _addBushes();
-    _addPaths();
     _addWater();
     _addBridge();
+    _addDecorations();
   }
 
   /// Initializes the town environment connected to the farm.
   void initializeTown() {
+    if (_townInitialized) return;
+    _townInitialized = true;
+    _addTownPaths();
     _addGeneralStore();
     _addVillagerHouses();
-    _addTownPaths();
     _addNoticeBoard();
     _addParkBench();
     _addCommunityGarden();
     _addTownTrees();
+    _addStreetLamps();
   }
 
   void _addFarmhouse() {
     addObject(
-      FarmhouseComponent(hitbox: const ui.Rect.fromLTWH(200, 150, 160, 140)),
+      FarmhouseComponent(
+        hitbox: const ui.Rect.fromLTWH(180, 120, 150, 125),
+        isNightProvider: isNightProvider,
+      ),
     );
   }
 
   void _addBarn() {
     addObject(
-      BarnComponent(hitbox: const ui.Rect.fromLTWH(420, 320, 140, 120)),
+      BarnComponent(hitbox: const ui.Rect.fromLTWH(370, 190, 125, 105)),
     );
+  }
+
+  void _addFarmFenceBorder() {
+    addObject(FarmFenceBorderComponent(hitbox: farmPlotFenceRect));
   }
 
   void _addGeneralStore() {
     addObject(
-      GeneralStoreComponent(hitbox: const ui.Rect.fromLTWH(500, 200, 100, 60)),
+      GeneralStoreComponent(
+        hitbox: const ui.Rect.fromLTWH(540, 145, 115, 80),
+        isNightProvider: isNightProvider,
+      ),
     );
   }
 
   void _addVillagerHouses() {
     addObject(
       VillagerHouseComponent(
-        hitbox: const ui.Rect.fromLTWH(680, 150, 90, 70),
+        hitbox: const ui.Rect.fromLTWH(700, 135, 90, 70),
         npcId: 'npc_mayor_mara',
+        isNightProvider: isNightProvider,
       ),
     );
     addObject(
       VillagerHouseComponent(
-        hitbox: const ui.Rect.fromLTWH(80, 390, 80, 60),
+        hitbox: const ui.Rect.fromLTWH(55, 325, 88, 65),
         npcId: 'npc_farmer_tom',
+        isNightProvider: isNightProvider,
       ),
     );
     addObject(
       VillagerHouseComponent(
-        hitbox: const ui.Rect.fromLTWH(660, 390, 80, 60),
+        hitbox: const ui.Rect.fromLTWH(705, 472, 85, 65),
         npcId: 'npc_gardener_elsa',
+        isNightProvider: isNightProvider,
       ),
     );
     addObject(
       VillagerHouseComponent(
-        hitbox: const ui.Rect.fromLTWH(460, 440, 80, 60),
+        hitbox: const ui.Rect.fromLTWH(550, 525, 85, 65),
         npcId: 'npc_fisher_leo',
+        isNightProvider: isNightProvider,
       ),
     );
     addObject(
       VillagerHouseComponent(
-        hitbox: const ui.Rect.fromLTWH(720, 340, 80, 60),
+        hitbox: const ui.Rect.fromLTWH(800, 315, 85, 65),
         npcId: 'npc_carpenter_sam',
+        isNightProvider: isNightProvider,
       ),
     );
     addObject(
       VillagerHouseComponent(
-        hitbox: const ui.Rect.fromLTWH(580, 290, 80, 60),
+        hitbox: const ui.Rect.fromLTWH(615, 278, 85, 65),
         npcId: 'npc_resident_luna',
+        isNightProvider: isNightProvider,
       ),
     );
   }
 
   void _addTrees() {
-    final positions = <ui.Rect>[
-      const ui.Rect.fromLTWH(50, 50, 60, 80),
-      const ui.Rect.fromLTWH(620, 60, 70, 90),
-      const ui.Rect.fromLTWH(120, 400, 50, 70),
-      const ui.Rect.fromLTWH(560, 450, 60, 80),
+    const positions = <ui.Rect>[
+      ui.Rect.fromLTWH(45, 55, 56, 74),
+      ui.Rect.fromLTWH(385, 58, 56, 74),
+      ui.Rect.fromLTWH(35, 215, 52, 70),
+      ui.Rect.fromLTWH(35, 680, 52, 70),
     ];
     for (final rect in positions) {
       addObject(TreeComponent(hitbox: rect));
+      final canopy = TreeCanopyComponent(treeRect: rect);
+      _canopies.add(canopy);
+      add(canopy);
     }
   }
 
   void _addTownTrees() {
-    final positions = <ui.Rect>[
-      const ui.Rect.fromLTWH(780, 60, 50, 70),
-      const ui.Rect.fromLTWH(820, 200, 60, 80),
-      const ui.Rect.fromLTWH(750, 350, 50, 70),
+    const positions = <ui.Rect>[
+      ui.Rect.fromLTWH(845, 60, 52, 70),
+      ui.Rect.fromLTWH(895, 195, 56, 74),
+      ui.Rect.fromLTWH(855, 510, 52, 70),
+      ui.Rect.fromLTWH(740, 650, 56, 74),
     ];
     for (final rect in positions) {
       addObject(TreeComponent(hitbox: rect));
+      final canopy = TreeCanopyComponent(treeRect: rect);
+      _canopies.add(canopy);
+      add(canopy);
     }
   }
 
   void _addBushes() {
-    final positions = <ui.Rect>[
-      const ui.Rect.fromLTWH(200, 350, 40, 40),
-      const ui.Rect.fromLTWH(300, 340, 40, 40),
-      const ui.Rect.fromLTWH(450, 200, 40, 40),
+    const positions = <ui.Rect>[
+      ui.Rect.fromLTWH(160, 310, 30, 30),
+      ui.Rect.fromLTWH(338, 228, 30, 30),
+      ui.Rect.fromLTWH(502, 165, 30, 30),
+      ui.Rect.fromLTWH(526, 685, 30, 30),
     ];
     for (final rect in positions) {
       addObject(BushComponent(hitbox: rect));
@@ -658,40 +1558,39 @@ class EnvironmentManager extends Component {
   }
 
   void _addPaths() {
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(260, 290, 40, 140)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(460, 290, 20, 30)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(242, 245, 34, 226)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(242, 362, 294, 28)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(332, 362, 28, 410)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(85, 390, 170, 22)));
   }
 
   void _addTownPaths() {
-    _addPaths();
-    // Path from farm to town
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(500, 150, 20, 110)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(550, 260, 150, 20)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(680, 140, 20, 30)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(680, 380, 20, 30)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(460, 440, 20, 30)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(580, 280, 20, 30)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(516, 225, 28, 175)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(516, 232, 246, 28)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(732, 205, 26, 55)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(645, 232, 24, 48)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(730, 232, 126, 28)));
   }
 
   void _addNoticeBoard() {
     addObject(
-      NoticeBoardComponent(hitbox: const ui.Rect.fromLTWH(600, 200, 20, 30)),
+      NoticeBoardComponent(hitbox: const ui.Rect.fromLTWH(664, 184, 26, 34)),
     );
   }
 
   void _addParkBench() {
     addObject(
-      ParkBenchComponent(hitbox: const ui.Rect.fromLTWH(640, 280, 40, 20)),
+      ParkBenchComponent(hitbox: const ui.Rect.fromLTWH(558, 278, 42, 22)),
     );
     addObject(
-      ParkBenchComponent(hitbox: const ui.Rect.fromLTWH(740, 200, 40, 20)),
+      ParkBenchComponent(hitbox: const ui.Rect.fromLTWH(728, 282, 42, 22)),
     );
   }
 
   void _addCommunityGarden() {
     addObject(
       CommunityGardenComponent(
-        hitbox: const ui.Rect.fromLTWH(640, 340, 120, 100),
+        hitbox: const ui.Rect.fromLTWH(685, 360, 105, 85),
       ),
     );
   }
@@ -699,16 +1598,61 @@ class EnvironmentManager extends Component {
   void _addWater() {
     addObject(
       WaterComponent(
-        hitbox: const ui.Rect.fromLTWH(500, 400, 100, 60),
+        hitbox: pondRect,
+        bridgeRect: bridgeRect,
         animationTime: 0,
       ),
     );
   }
 
   void _addBridge() {
-    addObject(
-      BridgeComponent(hitbox: const ui.Rect.fromLTWH(500, 440, 100, 20)),
-    );
+    addObject(BridgeComponent(hitbox: bridgeRect));
+  }
+
+  void _addStreetLamps() {
+    for (final pos in const [
+      ui.Offset(498, 336),
+      ui.Offset(604, 222),
+      ui.Offset(736, 248),
+      ui.Offset(652, 340),
+    ]) {
+      add(StreetLampComponent(position: pos, isNightProvider: isNightProvider));
+    }
+  }
+
+  void _addDecorations() {
+    for (final patch in const [
+      (pos: ui.Offset(120, 140), size: ui.Size(44, 28)),
+      (pos: ui.Offset(515, 625), size: ui.Size(56, 32)),
+      (pos: ui.Offset(120, 690), size: ui.Size(52, 30)),
+    ]) {
+      final gp = GrassPatchComponent(
+        position: patch.pos,
+        patchSize: patch.size,
+      );
+      _grassPatches.add(gp);
+      add(gp);
+    }
+
+    for (final flower in const [
+      (pos: ui.Offset(155, 250), color: ui.Color(0xFFFF7043)),
+      (pos: ui.Offset(315, 325), color: ui.Color(0xFFEC407A)),
+      (pos: ui.Offset(485, 342), color: ui.Color(0xFFFFCA28)),
+      (pos: ui.Offset(115, 442), color: ui.Color(0xFFAB47BC)),
+      (pos: ui.Offset(536, 510), color: ui.Color(0xFFFF7043)),
+    ]) {
+      final f = FlowerComponent(position: flower.pos, color: flower.color);
+      _flowers.add(f);
+      add(f);
+    }
+
+    for (final stonePos in const [
+      ui.Offset(338, 492),
+      ui.Offset(518, 492),
+      ui.Offset(220, 682),
+    ]) {
+      add(DecorativeStoneComponent(position: stonePos));
+    }
   }
 
   void updateAnimation(double dt) {
@@ -716,6 +1660,15 @@ class EnvironmentManager extends Component {
       if (obj is WaterComponent) {
         obj.animationTime += dt;
       }
+    }
+    for (final canopy in _canopies) {
+      canopy.advanceSway(dt);
+    }
+    for (final flower in _flowers) {
+      flower.advanceSway(dt);
+    }
+    for (final patch in _grassPatches) {
+      patch.advanceSway(dt);
     }
   }
 }

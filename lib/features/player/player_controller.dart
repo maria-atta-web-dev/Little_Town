@@ -7,7 +7,7 @@ import 'player_model.dart';
 /// Handles player movement logic: velocity calculation, diagonal
 /// normalization, speed selection, and collision-aware movement requests.
 class PlayerMovementController {
-  PlayerMovementController({required PlayerConfig config}) : _config = config;
+  PlayerMovementController({required this._config});
 
   final PlayerConfig _config;
 

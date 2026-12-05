@@ -2,40 +2,43 @@ library;
 
 import 'package:flame/components.dart';
 
+import 'package:my_little_town/features/character_customization/character_appearance.dart';
+
 import 'player_component.dart';
 import 'player_controller.dart';
 import 'player_model.dart';
 
-/// Player feature module.
-///
-/// Phase 2 implements the controllable player character: movement, animation,
-/// direction, and interaction range.
+export 'player_component.dart';
+export 'player_controller.dart';
+export 'player_model.dart';
 
 /// Contract of the player feature module.
 abstract class PlayerFeature {
-  /// The player character component, once implemented.
   Component? get playerCharacter;
-
-  /// The player movement controller.
   PlayerMovementController get movementController;
-
-  /// The player configuration.
   PlayerConfig get config;
+  CharacterAppearance? get characterAppearance;
 }
 
 /// Concrete implementation of [PlayerFeature].
 class PlayerFeatureImpl implements PlayerFeature {
-  PlayerFeatureImpl({PlayerConfig? config})
-    : _config = config ?? const PlayerConfig();
+  PlayerFeatureImpl({
+    PlayerConfig? config,
+    CharacterAppearance? characterAppearance,
+  }) : _config = config ?? const PlayerConfig(),
+       _characterAppearance = characterAppearance {
+    playerComponent = PlayerComponent(
+      config: _config,
+      characterAppearance: characterAppearance,
+    );
+    _movementController = PlayerMovementController(config: _config);
+  }
 
   final PlayerConfig _config;
+  CharacterAppearance? _characterAppearance;
 
-  final PlayerComponent playerComponent = PlayerComponent(
-    config: const PlayerConfig(),
-  );
-  final PlayerMovementController _movementController = PlayerMovementController(
-    config: const PlayerConfig(),
-  );
+  late final PlayerComponent playerComponent;
+  late final PlayerMovementController _movementController;
 
   @override
   PlayerMovementController get movementController => _movementController;
@@ -44,12 +47,26 @@ class PlayerFeatureImpl implements PlayerFeature {
   PlayerConfig get config => _config;
 
   @override
+  CharacterAppearance? get characterAppearance => _characterAppearance;
+
+  @override
   Component get playerCharacter => playerComponent;
+
+  /// Updates the player character's appearance on the live component.
+  void setAppearance(CharacterAppearance? appearance) {
+    _characterAppearance = appearance;
+    playerComponent.characterAppearance = appearance;
+  }
+
+  /// Syncs the player component's rendered position to the controller position.
+  void syncPosition() {
+    playerComponent.position.setFrom(_movementController.position);
+  }
 
   /// Feeds movement input to both the controller and the component.
   void applyInput(MovementInput input, double dt) {
     movementController.applyInput(input, dt);
-    playerComponent.position = movementController.position;
+    syncPosition();
     playerComponent.updateFromInput(input);
   }
 

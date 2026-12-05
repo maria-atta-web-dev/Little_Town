@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// A row of circular action buttons for the game HUD.
-///
-/// Buttons that map to features not yet implemented in this phase are
-/// marked as planned and show a disabled state.
+import '../../../app/app_theme.dart';
+
+/// Primary touch action button and compact utility cluster for the game HUD.
 class ActionButtons extends StatelessWidget {
   const ActionButtons({
     super.key,
@@ -24,24 +23,17 @@ class ActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildButton(
-          icon: Icons.handyman,
+          icon: Icons.touch_app,
           label: 'Interact',
           onPressed: onInteract,
+          primary: true,
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         _buildButton(
-          icon: Icons.inventory,
-          label: 'Inventory',
+          icon: Icons.backpack,
+          label: 'Bag',
           onPressed: onInventory,
         ),
-        const SizedBox(width: 12),
-        _buildButton(
-          icon: Icons.settings,
-          label: 'Settings',
-          onPressed: onSettings,
-        ),
-        const SizedBox(width: 12),
-        _buildButton(icon: Icons.pause, label: 'Pause', onPressed: onPause),
       ],
     );
   }
@@ -50,37 +42,56 @@ class ActionButtons extends StatelessWidget {
     required IconData icon,
     required String label,
     required VoidCallback onPressed,
-    bool planned = false,
+    bool primary = false,
   }) {
+    final size = primary ? 64.0 : 52.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 52,
-          height: 52,
           decoration: BoxDecoration(
-            color: planned
-                ? Colors.grey.withValues(alpha: 0.3)
-                : Colors.black.withValues(alpha: 0.4),
             shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.5),
-              width: 2,
-            ),
+            boxShadow: [
+              BoxShadow(
+                color: primary
+                    ? const Color(0x4D3F5E34)
+                    : const Color(0x45000000),
+                blurRadius: primary ? 10 : 7,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-          child: IconButton(
-            icon: Icon(icon, color: Colors.white, size: 24),
-            onPressed: planned ? null : onPressed,
-            tooltip: planned ? 'Coming soon' : label,
+          child: Material(
+            color: primary ? CozyPalette.meadowGreen : CozyPalette.hudGlass,
+            shape: CircleBorder(
+              side: BorderSide(
+                color: primary ? CozyPalette.cardCream : CozyPalette.hudBorder,
+                width: primary ? 2.4 : 1.8,
+              ),
+            ),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox(
+                width: size,
+                height: size,
+                child: Icon(
+                  icon,
+                  color: CozyPalette.cardCream,
+                  size: primary ? 28 : 22,
+                ),
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 4),
         Text(
           label,
           style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10,
-            fontWeight: FontWeight.w500,
+            color: CozyPalette.cardCream,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
           ),
         ),
       ],

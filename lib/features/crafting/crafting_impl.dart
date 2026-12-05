@@ -51,11 +51,7 @@ abstract class CraftingFeature {
 
 /// Concrete implementation of [CraftingFeature].
 class CraftingFeatureImpl implements CraftingFeature {
-  CraftingFeatureImpl({
-    required CraftingRegistry registry,
-    required InventoryFeature inventory,
-  }) : _registry = registry,
-       _inventory = inventory;
+  CraftingFeatureImpl({required this._registry, required this._inventory});
 
   final CraftingRegistry _registry;
   final InventoryFeature _inventory;

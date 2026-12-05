@@ -4,16 +4,14 @@ import 'package:my_little_town/app/app_router.dart';
 import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/core/constants/app_constants.dart';
 import 'package:my_little_town/core/services/service_locator.dart';
+import 'package:my_little_town/data/models/player_save.dart';
 import 'package:my_little_town/data/repositories/player_save_repository.dart';
+import 'package:my_little_town/features/character_customization/character_customization.dart';
 import 'package:my_little_town/features/settings/settings.dart';
 import 'package:my_little_town/presentation/screens/settings_screen.dart';
 
-/// Phase 7 main menu screen with New Game, Continue, Settings, Credits, and
-/// Exit options.
-///
-/// New Game creates a fresh save only after confirmation when an existing
-/// save exists. Continue Game loads existing progress. Never silently
-/// overwrites an existing save.
+/// Main menu screen with New Game, Continue Game, Character Customization,
+/// Settings, and Credits.
 class StartMenuScreen extends StatefulWidget {
   const StartMenuScreen({super.key});
 
@@ -25,8 +23,29 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
   bool _hasExistingSave = false;
   bool _isCheckingSave = true;
 
-  PersistedSettingsFeature get _settings =>
-      ServiceLocator.instance.singleton<PersistedSettingsFeature>();
+  PersistedSettingsFeature? get _settingsOrNull {
+    try {
+      return ServiceLocator.instance.singleton<PersistedSettingsFeature>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  CharacterCustomizationFeature? get _customizationOrNull {
+    try {
+      return ServiceLocator.instance.singleton<CharacterCustomizationFeature>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  PlayerSaveRepository? get _saveRepoOrNull {
+    try {
+      return ServiceLocator.instance.singleton<PlayerSaveRepository>();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -35,12 +54,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
   }
 
   Future<void> _checkExistingSave() async {
-    PlayerSaveRepository? repo;
-    try {
-      repo = ServiceLocator.instance.singleton<PlayerSaveRepository>();
-    } on TypeError {
-      repo = null;
-    }
+    final repo = _saveRepoOrNull;
     if (repo == null) {
       if (!mounted) return;
       setState(() {
@@ -65,19 +79,19 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     }
   }
 
-  void _startNewGame(BuildContext context) {
+  Future<void> _startNewGame(BuildContext context) async {
     if (_hasExistingSave) {
       _showNewGameConfirmation(context);
     } else {
-      _navigateToGame(context);
+      await _createFreshSaveAndLaunch(context);
     }
   }
 
   void _showNewGameConfirmation(BuildContext context) {
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('New Game'),
         content: const Text(
           'Starting a new game will replace your current save. '
@@ -85,13 +99,13 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _navigateToGame(context);
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _createFreshSaveAndLaunch(context);
             },
             child: const Text('New Game'),
           ),
@@ -100,8 +114,31 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     );
   }
 
-  void _navigateToGame(BuildContext context) {
-    Navigator.of(context).pushNamed(AppRouter.gameRoute);
+  Future<void> _createFreshSaveAndLaunch(BuildContext context) async {
+    final repo = _saveRepoOrNull;
+    final customization = _customizationOrNull;
+    if (repo != null) {
+      final fresh = PlayerSave(
+        playerId: kDefaultPlayerId,
+        coins: 100,
+        lastSavedAt: DateTime.now(),
+        characterAppearance: customization?.appearance,
+      );
+      await repo.save(fresh);
+    }
+    if (!context.mounted) return;
+
+    if (customization != null && !customization.hasCustomized) {
+      Navigator.of(context).pushNamed(
+        AppRouter.characterCustomizationRoute,
+        arguments: const {'startGameOnSave': true},
+      );
+    } else {
+      Navigator.of(context).pushNamed(
+        AppRouter.gameRoute,
+        arguments: const {'loadExistingSave': false},
+      );
+    }
   }
 
   void _continueGame(BuildContext context) {
@@ -109,11 +146,21 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
       _showNoSaveDialog(context);
       return;
     }
-    _navigateToGame(context);
+    Navigator.of(context).pushNamed(
+      AppRouter.gameRoute,
+      arguments: const {'loadExistingSave': true},
+    );
+  }
+
+  void _openCharacterCustomization(BuildContext context) {
+    Navigator.of(context).pushNamed(
+      AppRouter.characterCustomizationRoute,
+      arguments: const {'startGameOnSave': false},
+    );
   }
 
   void _showNoSaveDialog(BuildContext context) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('No Save Found'),
@@ -131,11 +178,13 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
   }
 
   void _openSettings(BuildContext context) {
+    final settings = _settingsOrNull;
+    if (settings == null) return;
     Navigator.push(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => SettingsScreen(
-          settings: _settings,
+          settings: settings,
           onClose: () => Navigator.pop(context),
         ),
       ),
@@ -147,14 +196,14 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
       context: context,
       applicationName: kAppName,
       applicationVersion: '1.0.0+1',
-      children: [
-        const Text(
+      children: const [
+        Text(
           'My Little Town: Pixel Days\n'
           'A cozy pixel farm life game.\n\n'
           'Built with Flutter and Flame.\n'
-          'All artwork is procedural (no external assets).\n\n'
-          'Features: farming, animals, NPCs, dialogue, gifting,\n'
-          'quests, crafting, fishing, cooking, weather, seasons.',
+          'Features: character customization, farming, animals, NPCs,\n'
+          'dialogue, gifting, quests, crafting, fishing, cooking,\n'
+          'weather, and seasons.',
         ),
       ],
     );
@@ -162,88 +211,224 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final customization = _customizationOrNull;
+    final hasCharacter = customization != null;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F3EA),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 40),
-                _buildLogo(),
-                const SizedBox(height: 24),
-                Text(
-                  kAppName,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF4A6741),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  kAppTagline,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge
-                      ?.copyWith(color: const Color(0xFF6B7A61)),
-                ),
-                const SizedBox(height: 48),
-                _buildButton(
-                  icon: Icons.play_circle,
-                  label: _isCheckingSave ? 'Loading...' : 'New Game',
-                  onPressed: _isCheckingSave
-                      ? null
-                      : () => _startNewGame(context),
-                  isPrimary: true,
-                ),
-                const SizedBox(height: 12),
-                _buildButton(
-                  icon: Icons.login,
-                  label: _isCheckingSave ? 'Loading...' : 'Continue Game',
-                  onPressed: _isCheckingSave || !_hasExistingSave
-                      ? null
-                      : () => _continueGame(context),
-                  isPrimary: false,
-                ),
-                const SizedBox(height: 12),
-                _buildButton(
-                  icon: Icons.settings,
-                  label: 'Settings',
-                  onPressed: _isCheckingSave
-                      ? null
-                      : () => _openSettings(context),
-                  isPrimary: false,
-                ),
-                const SizedBox(height: 12),
-                _buildButton(
-                  icon: Icons.info,
-                  label: 'Credits',
-                  onPressed: _isCheckingSave
-                      ? null
-                      : () => _showCredits(context),
-                  isPrimary: false,
-                ),
-                const SizedBox(height: 32),
-                if (!_isCheckingSave && _hasExistingSave)
-                  Text(
-                    'Existing save found',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF4A6741),
-                      fontWeight: FontWeight.w600,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const CustomPaint(painter: _CozyMenuBackdropPainter()),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final buttonWidth = (constraints.maxWidth - 60).clamp(
+                  210.0,
+                  300.0,
+                );
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(height: 6),
+                        _buildLogo(),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: CozyPalette.cardCream.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: CozyPalette.sandBorder,
+                              width: 1.4,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x1C000000),
+                                blurRadius: 10,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                kAppName,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: CozyPalette.forestGreen,
+                                      letterSpacing: 0.2,
+                                    ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                kAppTagline,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: CozyPalette.inkMuted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 18,
+                          ),
+                          decoration: BoxDecoration(
+                            color: CozyPalette.cardCream.withValues(
+                              alpha: 0.94,
+                            ),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: CozyPalette.sandBorder,
+                              width: 1.4,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x26000000),
+                                blurRadius: 14,
+                                offset: Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildButton(
+                                width: buttonWidth,
+                                icon: Icons.play_circle_filled,
+                                label: _isCheckingSave
+                                    ? 'Loading...'
+                                    : 'New Game',
+                                onPressed: _isCheckingSave
+                                    ? null
+                                    : () => _startNewGame(context),
+                                isPrimary: true,
+                              ),
+                              const SizedBox(height: 10),
+                              _buildButton(
+                                width: buttonWidth,
+                                icon: Icons.login,
+                                label: _isCheckingSave
+                                    ? 'Loading...'
+                                    : 'Continue Game',
+                                onPressed: _isCheckingSave || !_hasExistingSave
+                                    ? null
+                                    : () => _continueGame(context),
+                                isPrimary: false,
+                              ),
+                              if (hasCharacter) ...[
+                                const SizedBox(height: 10),
+                                _buildButton(
+                                  width: buttonWidth,
+                                  icon: Icons.person,
+                                  label: 'Customize Character',
+                                  onPressed: _isCheckingSave
+                                      ? null
+                                      : () => _openCharacterCustomization(
+                                          context,
+                                        ),
+                                  isPrimary: false,
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              _buildButton(
+                                width: buttonWidth,
+                                icon: Icons.settings,
+                                label: 'Settings',
+                                onPressed:
+                                    _isCheckingSave || _settingsOrNull == null
+                                    ? null
+                                    : () => _openSettings(context),
+                                isPrimary: false,
+                              ),
+                              const SizedBox(height: 10),
+                              _buildButton(
+                                width: buttonWidth,
+                                icon: Icons.info_outline,
+                                label: 'Credits',
+                                onPressed: _isCheckingSave
+                                    ? null
+                                    : () => _showCredits(context),
+                                isPrimary: false,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        if (!_isCheckingSave)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _hasExistingSave
+                                  ? const Color(0xFFE3EED8)
+                                  : CozyPalette.cardCream.withValues(
+                                      alpha: 0.9,
+                                    ),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: _hasExistingSave
+                                    ? CozyPalette.meadowGreen.withValues(
+                                        alpha: 0.55,
+                                      )
+                                    : CozyPalette.sandBorder,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _hasExistingSave
+                                      ? Icons.check_circle
+                                      : Icons.spa_outlined,
+                                  size: 15,
+                                  color: _hasExistingSave
+                                      ? CozyPalette.forestGreen
+                                      : CozyPalette.inkMuted,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _hasExistingSave
+                                      ? 'Existing save found'
+                                      : 'No saved game found',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: _hasExistingSave
+                                            ? CozyPalette.forestGreen
+                                            : CozyPalette.inkMuted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                      ],
                     ),
                   ),
-                if (!_isCheckingSave && !_hasExistingSave)
-                  Text(
-                    'No saved game found',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: const Color(0xFF6B7A61)),
-                  ),
-                const SizedBox(height: 24),
-              ],
+                );
+              },
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -252,23 +437,46 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     return Column(
       children: [
         Container(
-          width: 96,
-          height: 96,
+          width: 88,
+          height: 88,
           decoration: BoxDecoration(
-            color: const Color(0xFF79A05B),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [CozyPalette.leafHighlight, CozyPalette.forestGreen],
+            ),
             borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: CozyPalette.cardCream, width: 3),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x2D000000),
+                blurRadius: 12,
+                offset: Offset(0, 5),
+              ),
+            ],
           ),
           child: const Center(
-            child: Text('🌾', style: TextStyle(fontSize: 48)),
+            child: Icon(Icons.eco, size: 46, color: Colors.white),
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Pixel Days',
-          style: TextStyle(
-            fontSize: 14,
-            color: const Color(0xFF4A6741),
-            fontWeight: FontWeight.w600,
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [CozyPalette.plankLight, CozyPalette.timberBrown],
+            ),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: CozyPalette.timberDark, width: 1),
+          ),
+          child: const Text(
+            'Pixel Days',
+            style: TextStyle(
+              fontSize: 12,
+              color: CozyPalette.parchment,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.7,
+            ),
           ),
         ),
       ],
@@ -276,34 +484,173 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
   }
 
   Widget _buildButton({
+    required double width,
     required IconData icon,
     required String label,
     required VoidCallback? onPressed,
     required bool isPrimary,
   }) {
     return SizedBox(
-      width: 260,
+      width: width,
       child: ElevatedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: 20),
-        label: Text(label, style: const TextStyle(fontSize: 16)),
+        label: Text(label, style: const TextStyle(fontSize: 15.5)),
         style: ElevatedButton.styleFrom(
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size.fromHeight(48),
           backgroundColor: isPrimary
-              ? const Color(0xFF79A05B)
-              : const Color(0xFFE8E3D4),
-          foregroundColor: isPrimary ? Colors.white : const Color(0xFF4A6741),
-          elevation: isPrimary ? 4 : 0,
+              ? CozyPalette.meadowGreen
+              : CozyPalette.parchment,
+          foregroundColor: isPrimary ? Colors.white : CozyPalette.forestGreen,
+          elevation: isPrimary ? 3 : 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
             side: BorderSide(
               color: isPrimary
-                  ? const Color(0xFF4A6741).withValues(alpha: 0.3)
-                  : const Color(0xFFC9C0B2),
+                  ? CozyPalette.forestGreen.withValues(alpha: 0.5)
+                  : CozyPalette.sandBorder,
+              width: 1.2,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _CozyMenuBackdropPainter extends CustomPainter {
+  const _CozyMenuBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fullRect = Offset.zero & size;
+    final skyPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFCDE9F0), Color(0xFFEFF4E3), CozyPalette.parchment],
+        stops: [0.0, 0.44, 0.74],
+      ).createShader(fullRect);
+    canvas.drawRect(fullRect, skyPaint);
+
+    canvas.drawCircle(
+      Offset(size.width * 0.82, size.height * 0.14),
+      size.width * 0.1,
+      Paint()..color = const Color(0xFFFFF3C4),
+    );
+
+    final cloudPaint = Paint()..color = const Color(0xDDFDFBF5);
+    _drawCloud(canvas, size.width * 0.18, size.height * 0.12, 34, cloudPaint);
+    _drawCloud(canvas, size.width * 0.62, size.height * 0.18, 28, cloudPaint);
+
+    final farHill = Path()
+      ..moveTo(0, size.height * 0.68)
+      ..quadraticBezierTo(
+        size.width * 0.25,
+        size.height * 0.56,
+        size.width * 0.55,
+        size.height * 0.65,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.82,
+        size.height * 0.72,
+        size.width,
+        size.height * 0.6,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(farHill, Paint()..color = const Color(0xFFBFD9AC));
+
+    final midHill = Path()
+      ..moveTo(0, size.height * 0.76)
+      ..quadraticBezierTo(
+        size.width * 0.38,
+        size.height * 0.69,
+        size.width * 0.72,
+        size.height * 0.75,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.88,
+        size.height * 0.78,
+        size.width,
+        size.height * 0.73,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(midHill, Paint()..color = const Color(0xFF9AC07C));
+
+    final houseX = size.width * 0.14;
+    final houseY = size.height * 0.67;
+    canvas.drawRect(
+      Rect.fromLTWH(houseX, houseY, 40, 28),
+      Paint()..color = const Color(0xFFF3E2C7),
+    );
+    final roof = Path()
+      ..moveTo(houseX - 5, houseY)
+      ..lineTo(houseX + 20, houseY - 18)
+      ..lineTo(houseX + 45, houseY)
+      ..close();
+    canvas.drawPath(roof, Paint()..color = CozyPalette.terracotta);
+    canvas.drawRect(
+      Rect.fromLTWH(houseX + 16, houseY + 11, 8, 17),
+      Paint()..color = CozyPalette.timberBrown,
+    );
+
+    _drawPineTree(canvas, size.width * 0.84, size.height * 0.69, 1.0);
+    _drawPineTree(canvas, size.width * 0.91, size.height * 0.72, 0.8);
+    _drawPineTree(canvas, size.width * 0.06, size.height * 0.71, 0.75);
+
+    final fgMeadow = Path()
+      ..moveTo(0, size.height * 0.87)
+      ..quadraticBezierTo(
+        size.width * 0.5,
+        size.height * 0.83,
+        size.width,
+        size.height * 0.88,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(fgMeadow, Paint()..color = const Color(0xFF79A255));
+
+    final fencePaint = Paint()..color = CozyPalette.timberBrown;
+    final fenceY = size.height * 0.89;
+    canvas.drawRect(Rect.fromLTWH(0, fenceY + 6, size.width, 3), fencePaint);
+    canvas.drawRect(Rect.fromLTWH(0, fenceY + 14, size.width, 3), fencePaint);
+    for (double x = 14; x < size.width; x += 28) {
+      canvas.drawRect(Rect.fromLTWH(x, fenceY, 5, 22), fencePaint);
+    }
+  }
+
+  void _drawCloud(Canvas canvas, double x, double y, double r, Paint paint) {
+    canvas.drawCircle(Offset(x, y), r * 0.52, paint);
+    canvas.drawCircle(Offset(x + r * 0.42, y - 3), r * 0.44, paint);
+    canvas.drawCircle(Offset(x + r * 0.82, y + 2), r * 0.38, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x - r * 0.45, y - r * 0.1, r * 1.6, r * 0.52),
+        Radius.circular(r * 0.3),
+      ),
+      paint,
+    );
+  }
+
+  void _drawPineTree(Canvas canvas, double x, double y, double scale) {
+    canvas.drawRect(
+      Rect.fromLTWH(x - 3 * scale, y, 6 * scale, 16 * scale),
+      Paint()..color = CozyPalette.timberDark,
+    );
+    final treePaint = Paint()..color = CozyPalette.forestGreen;
+    final top = Path()
+      ..moveTo(x - 14 * scale, y + 4 * scale)
+      ..lineTo(x, y - 24 * scale)
+      ..lineTo(x + 14 * scale, y + 4 * scale)
+      ..close();
+    canvas.drawPath(top, treePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

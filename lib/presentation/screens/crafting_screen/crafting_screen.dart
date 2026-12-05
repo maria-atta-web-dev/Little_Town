@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 
+import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/features/crafting/crafting.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
 
 /// Crafting screen showing available recipes and crafting actions.
-///
-/// Displays all unlocked recipes with their required ingredients.
-/// Players can craft items when they have sufficient materials.
 class CraftingScreen extends StatefulWidget {
   const CraftingScreen({
     super.key,
     required this.craftingFeature,
     required this.inventory,
     required this.onClose,
+    this.onItemCrafted,
   });
 
   final CraftingFeatureImpl craftingFeature;
   final InventoryFeature inventory;
   final VoidCallback onClose;
+  final void Function(String itemId, int quantity)? onItemCrafted;
 
   @override
   State<CraftingScreen> createState() => _CraftingScreenState();
@@ -34,20 +34,22 @@ class _CraftingScreenState extends State<CraftingScreen> {
           onPressed: widget.onClose,
         ),
       ),
-      body: ListView(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Text(
-              'Available Recipes',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+      body: SafeArea(
+        child: ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Available Recipes',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: CozyPalette.forestGreen,
+                ),
+              ),
             ),
-          ),
-          ...widget.craftingFeature.unlockedRecipes.map((recipe) {
-            return _buildRecipeCard(recipe);
-          }),
-        ],
+            ...widget.craftingFeature.unlockedRecipes.map(_buildRecipeCard),
+          ],
+        ),
       ),
     );
   }
@@ -56,59 +58,137 @@ class _CraftingScreenState extends State<CraftingScreen> {
     final state = widget.craftingFeature.stateFor(recipe.id);
     final canCraft = widget.craftingFeature.canCraft(recipe.id);
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: ListTile(
-        title: Text(recipe.name),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(recipe.description),
-            const SizedBox(height: 8),
-            ...recipe.ingredients.map((ingredient) {
-              return Text(
-                '${ingredient.itemId} x${ingredient.quantity}',
-                style: Theme.of(context).textTheme.bodySmall,
-              );
-            }).toList(),
-            const SizedBox(height: 8),
-            Text(
-              'Output: ${recipe.outputItemId} x${recipe.outputQuantity}',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: Colors.green),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      padding: const EdgeInsets.all(14),
+      decoration: AppTheme.cozyCard(selected: canCraft, radius: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: canCraft ? const Color(0xFFE7F2DD) : CozyPalette.warmSand,
+              shape: BoxShape.circle,
             ),
-            if (recipe.craftDurationSeconds > 0)
-              Text(
-                'Craft time: ${recipe.craftDurationSeconds}s',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-          ],
-        ),
-        trailing: _buildCraftButton(recipe, state, canCraft),
+            child: Icon(
+              Icons.build_rounded,
+              color: canCraft
+                  ? CozyPalette.forestGreen
+                  : CozyPalette.timberBrown,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  recipe.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: CozyPalette.inkDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  recipe.description,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: CozyPalette.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: recipe.ingredients.map((ingredient) {
+                    final owned = widget.inventory.quantityOf(
+                      ingredient.itemId,
+                    );
+                    final hasEnough = owned >= ingredient.quantity;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: hasEnough
+                            ? const Color(0xFFE7F2DD)
+                            : CozyPalette.warmSand,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${AppTheme.formatDisplayId(ingredient.itemId)}: $owned / ${ingredient.quantity}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: hasEnough
+                              ? CozyPalette.forestGreen
+                              : CozyPalette.timberBrown,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Makes: ${AppTheme.formatDisplayId(recipe.outputItemId)} x${recipe.outputQuantity}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.forestGreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _buildCraftButton(recipe, state, canCraft),
+        ],
       ),
     );
   }
 
-  Widget? _buildCraftButton(
+  Widget _buildCraftButton(
     RecipeData recipe,
     RecipeState state,
     bool canCraft,
   ) {
     if (!state.unlocked) {
-      return const Text('Locked', style: TextStyle(color: Colors.grey));
+      return const Text(
+        'Locked',
+        style: TextStyle(color: CozyPalette.inkMuted),
+      );
     }
 
     if (!canCraft) {
       return const Text(
-        'Missing materials',
-        style: TextStyle(color: Colors.orange, fontSize: 12),
+        'Missing\nmaterials',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: CozyPalette.honeyGold,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+        ),
       );
     }
 
     return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size(68, 38),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+      ),
       onPressed: () {
         final result = widget.craftingFeature.craft(recipe.id);
         if (result.success) {
+          widget.onItemCrafted?.call(
+            result.outputItemId ?? recipe.outputItemId,
+            result.outputQuantity,
+          );
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(result.message)));
           setState(() {});

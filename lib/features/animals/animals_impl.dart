@@ -1,13 +1,13 @@
 import 'dart:ui' as ui;
 
 import 'package:my_little_town/core/errors/exceptions.dart';
-import 'package:my_little_town/core/utils/result.dart';
 import 'package:vector_math/vector_math.dart';
 
 import 'animal_component.dart';
 import 'animal_data.dart';
+import 'enclosure.dart';
 
-/// Result of feeding an animal.
+/// Result of feeding an animal or enclosure feeding station.
 class FeedResult {
   const FeedResult({
     required this.success,
@@ -36,82 +36,100 @@ class CollectResult {
 }
 
 /// Contract of the animals feature module.
-///
-/// Phase 5 implements farm animals (chickens, cows, sheep) and pets (dog,
-/// cat) with feeding, care states, product production, and collection,
-/// integrated with the existing inventory and economy systems.
 abstract class AnimalsFeature {
-  /// The animal registry containing all animal type definitions.
   AnimalRegistry get registry;
-
-  /// All active animal components in the world.
+  AnimalEnclosureRegistry get enclosures;
   List<AnimalComponent> get components;
-
-  /// Returns the animal component for [id], or null if not spawned.
   AnimalComponent? componentFor(String id);
-
-  /// Returns the animal state for [id], or null if not tracked.
   AnimalState? stateFor(String id);
-
-  /// Returns the animal data for [type], or null if not registered.
   AnimalData? dataFor(AnimalType type);
-
-  /// Returns all farm animals.
   List<AnimalComponent> get farmAnimals;
-
-  /// Returns all pets.
   List<AnimalComponent> get pets;
 
-  /// Spawns an animal of [type] at [position] with [id].
   void spawnAnimal({
     required String id,
     required AnimalType type,
     required Vector2 position,
   });
 
-  /// Spawns the default set of farm animals and pets.
   void spawnDefaultAnimals();
-
-  /// Removes the animal with [id].
   void despawnAnimal(String id);
-
-  /// Updates all animal care states and production timers by [dt] seconds.
   void updateCare(double dt);
-
-  /// Updates wandering behavior for all animals.
   void updateWandering(double dt);
-
-  /// Feeds the animal with [id] using [feedItemId]. Returns a [FeedResult].
   FeedResult feedAnimal(String id, String feedItemId);
-
-  /// Collects the product from the animal with [id]. Returns a
-  /// [CollectResult].
   CollectResult collectProduct(String id);
-
-  /// Makes the pet with [id] follow or stop following the player.
   void togglePetFollow(String id, Vector2 playerPosition);
-
-  /// Serializes all animal states to JSON-compatible maps.
   List<Map<String, dynamic>> animalStatesToJson();
-
-  /// Restores animal states from JSON-compatible maps.
   void animalStatesFromJson(List<Map<String, dynamic>> json);
 }
 
 /// Concrete implementation of [AnimalsFeature].
 class AnimalsFeatureImpl implements AnimalsFeature {
-  AnimalsFeatureImpl({required AnimalRegistry registry}) : _registry = registry;
+  AnimalsFeatureImpl({
+    required this._registry,
+    AnimalEnclosureRegistry? enclosures,
+  }) : _enclosures = enclosures ?? AnimalEnclosureRegistry();
 
   final AnimalRegistry _registry;
+  final AnimalEnclosureRegistry _enclosures;
 
   final Map<String, AnimalComponent> _components = <String, AnimalComponent>{};
   final Map<String, AnimalState> _states = <String, AnimalState>{};
+  final Map<String, FeedingStationComponent> _feedingStations =
+      <String, FeedingStationComponent>{};
+  final Map<String, EnclosureGateComponent> _gates =
+      <String, EnclosureGateComponent>{};
+  List<ui.Rect> _solidObstacles = const <ui.Rect>[];
+  double _careAccumulator = 0.0;
 
   @override
   AnimalRegistry get registry => _registry;
 
   @override
+  AnimalEnclosureRegistry get enclosures => _enclosures;
+
+  @override
   List<AnimalComponent> get components => List.unmodifiable(_components.values);
+
+  List<FeedingStationComponent> get feedingStations =>
+      List.unmodifiable(_feedingStations.values);
+
+  List<EnclosureGateComponent> get gates => List.unmodifiable(_gates.values);
+
+  FeedingStationComponent? feedingStationFor(String enclosureId) =>
+      _feedingStations[enclosureId];
+
+  EnclosureGateComponent? gateFor(String enclosureId) => _gates[enclosureId];
+
+  /// Registers the active enclosure gates & feeding stations and updates solid
+  /// obstacles used by free-roaming pets.
+  void attachEnvironment({
+    required List<FeedingStationComponent> feedingStations,
+    required List<EnclosureGateComponent> gates,
+    List<ui.Rect> solidObstacles = const <ui.Rect>[],
+  }) {
+    _feedingStations
+      ..clear()
+      ..addEntries(feedingStations.map((f) => MapEntry(f.enclosureId, f)));
+    _gates
+      ..clear()
+      ..addEntries(gates.map((g) => MapEntry(g.enclosure.id, g)));
+    _solidObstacles = solidObstacles;
+  }
+
+  void updateSolidObstacles(List<ui.Rect> solidObstacles) {
+    _solidObstacles = solidObstacles;
+  }
+
+  /// Returns all solid fence, shelter, trough, and closed-gate hitboxes.
+  List<ui.Rect> get enclosureSolidHitboxes {
+    final result = <ui.Rect>[];
+    for (final enclosure in _enclosures.all) {
+      final gateOpen = _gates[enclosure.id]?.isOpen ?? false;
+      result.addAll(enclosure.solidFenceSegments(gateOpen: gateOpen));
+    }
+    return result;
+  }
 
   @override
   AnimalComponent? componentFor(String id) => _components[id];
@@ -131,6 +149,14 @@ class AnimalsFeatureImpl implements AnimalsFeature {
   List<AnimalComponent> get pets =>
       _components.values.where((c) => c.isPet).toList();
 
+  AnimalEnclosure? _resolveEnclosure(AnimalType type, String? enclosureId) {
+    if (enclosureId != null) {
+      final byId = _enclosures.byId(enclosureId);
+      if (byId != null) return byId;
+    }
+    return _enclosures.forAnimalType(type);
+  }
+
   @override
   void spawnAnimal({
     required String id,
@@ -141,16 +167,26 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     final data = _registry.dataFor(type);
     if (data == null) return;
 
-    final home = data.homeLocation;
+    final enclosure = _resolveEnclosure(type, data.enclosureId);
+    final safePos = enclosure != null
+        ? enclosure.clampToWalkable(position, padding: 3.0)
+        : position.clone();
+
     final state = AnimalState(
       id: id,
       type: type,
-      position: position.clone(),
-      homeLocation: home.clone(),
+      position: safePos.clone(),
+      homeLocation: enclosure != null
+          ? enclosure.clampToWalkable(data.homeLocation, padding: 3.0)
+          : data.homeLocation.clone(),
+      enclosureId: enclosure?.id,
     );
 
-    final comp = AnimalComponent(animalData: data, state: state)
-      ..position.setValues(position.x, position.y);
+    final comp = AnimalComponent(
+      animalData: data,
+      state: state,
+      enclosure: enclosure,
+    )..position.setValues(safePos.x, safePos.y);
 
     _components[id] = comp;
     _states[id] = state;
@@ -158,44 +194,35 @@ class AnimalsFeatureImpl implements AnimalsFeature {
 
   @override
   void spawnDefaultAnimals() {
-    // Chickens near the barn
     spawnAnimal(
       id: 'animal_chicken_1',
       type: AnimalType.chicken,
-      position: Vector2(220, 560),
+      position: Vector2(414, 480),
     );
     spawnAnimal(
       id: 'animal_chicken_2',
       type: AnimalType.chicken,
-      position: Vector2(260, 560),
+      position: Vector2(456, 492),
     );
-
-    // Cow
-    spawnAnimal(
-      id: 'animal_cow_1',
-      type: AnimalType.cow,
-      position: Vector2(340, 560),
-    );
-
-    // Sheep
     spawnAnimal(
       id: 'animal_sheep_1',
       type: AnimalType.sheep,
-      position: Vector2(460, 560),
+      position: Vector2(428, 608),
     );
-
-    // Dog
+    spawnAnimal(
+      id: 'animal_cow_1',
+      type: AnimalType.cow,
+      position: Vector2(448, 748),
+    );
     spawnAnimal(
       id: 'animal_dog_1',
       type: AnimalType.dog,
-      position: Vector2(300, 490),
+      position: Vector2(205, 305),
     );
-
-    // Cat
     spawnAnimal(
       id: 'animal_cat_1',
       type: AnimalType.cat,
-      position: Vector2(380, 490),
+      position: Vector2(305, 305),
     );
   }
 
@@ -207,62 +234,142 @@ class AnimalsFeatureImpl implements AnimalsFeature {
 
   @override
   void updateCare(double dt) {
-    final seconds = dt;
+    _careAccumulator += dt;
+    if (_careAccumulator < 1.0) {
+      return;
+    }
+    final wholeSeconds = _careAccumulator.floor();
+    _careAccumulator -= wholeSeconds;
+
     for (final entry in _states.entries) {
       final state = entry.value;
       final data = _registry.dataFor(state.type);
       if (data == null) continue;
 
-      final newSecondsFed = state.secondsSinceFed + seconds.toInt();
-      final newSecondsProduced = state.secondsSinceProduced + seconds.toInt();
-
+      var newSecondsFed = state.secondsSinceFed + wholeSeconds;
       var careState = state.careState;
       var productionState = state.productionState;
+      var newSecondsProduced = state.secondsSinceProduced;
 
-      // Hunger logic
       if (newSecondsFed >= data.hungerIntervalSeconds) {
         careState = AnimalCareState.hungry;
         if (productionState == AnimalProductionState.readyToProduce) {
           productionState = AnimalProductionState.needsFeeding;
+          newSecondsProduced = 0;
         }
-      } else {
-        if (careState == AnimalCareState.hungry) {
-          careState = AnimalCareState.content;
-        }
+      } else if (careState == AnimalCareState.hungry) {
+        careState = AnimalCareState.content;
       }
 
-      // Production logic for farm animals
-      if (data.produces && careState != AnimalCareState.hungry) {
-        if (newSecondsProduced >= data.produceIntervalSeconds) {
-          if (productionState == AnimalProductionState.needsFeeding ||
-              productionState == AnimalProductionState.readyToProduce) {
-            productionState = AnimalProductionState.productReady;
+      if (state.enclosureId != null &&
+          (careState == AnimalCareState.hungry ||
+              productionState == AnimalProductionState.needsFeeding)) {
+        final station = _feedingStations[state.enclosureId];
+        if (station != null && station.hasFood) {
+          station.foodCharges--;
+          newSecondsFed = 0;
+          careState = AnimalCareState.happy;
+          if (data.produces) {
+            productionState = AnimalProductionState.readyToProduce;
           }
+          _components[entry.key]?.sendToEat();
         }
       }
 
-      _states[entry.key] = state.copyWith(
+      if (data.produces &&
+          productionState == AnimalProductionState.readyToProduce &&
+          careState != AnimalCareState.hungry) {
+        newSecondsProduced += wholeSeconds;
+        if (newSecondsProduced >= data.produceIntervalSeconds) {
+          productionState = AnimalProductionState.productReady;
+          newSecondsProduced = 0;
+        }
+      }
+
+      final updated = state.copyWith(
         careState: careState,
         productionState: productionState,
-        secondsSinceFed: careState == AnimalCareState.content
-            ? 0
-            : newSecondsFed,
-        secondsSinceProduced:
-            productionState == AnimalProductionState.productReady
-            ? 0
-            : newSecondsProduced,
+        secondsSinceFed: newSecondsFed,
+        secondsSinceProduced: newSecondsProduced,
       );
+      _states[entry.key] = updated;
+      _components[entry.key]?.state = updated;
     }
   }
 
   @override
   void updateWandering(double dt) {
-    for (final comp in _components.values) {
+    final allComps = _components.values.toList(growable: false);
+    for (final comp in allComps) {
       final state = _states[comp.id];
       if (state == null) continue;
       final home = state.homeLocation ?? comp.position;
-      comp.updateWander(dt, home);
+      final sameEnclosurePeers = comp.enclosure != null
+          ? allComps
+                .where((c) => c.enclosure?.id == comp.enclosure?.id)
+                .toList(growable: false)
+          : const <AnimalComponent>[];
+      comp.updateWander(
+        dt,
+        home,
+        peers: sameEnclosurePeers,
+        solidObstacles: _solidObstacles,
+      );
     }
+  }
+
+  /// Updates proximity reactions for every animal relative to the player.
+  void updatePlayerProximity(Vector2 playerPosition) {
+    for (final comp in _components.values) {
+      comp.updatePlayerProximity(playerPosition);
+    }
+  }
+
+  /// Adds feed to an enclosure's feeding station and triggers eating.
+  FeedResult feedEnclosure(String enclosureId, String feedItemId) {
+    final enclosure = _enclosures.byId(enclosureId);
+    final station = _feedingStations[enclosureId];
+    if (enclosure == null || station == null) {
+      return const FeedResult(
+        success: false,
+        message: 'Feeding station not found.',
+        producedItemId: null,
+      );
+    }
+    final data = _registry.dataFor(enclosure.animalType);
+    if (data == null || feedItemId != data.feedItemId) {
+      return const FeedResult(
+        success: false,
+        message: 'That feed cannot be placed here.',
+        producedItemId: null,
+      );
+    }
+
+    station.foodCharges += 2;
+    for (final entry in _states.entries) {
+      final state = entry.value;
+      if (state.enclosureId == enclosureId &&
+          station.hasFood &&
+          (state.careState == AnimalCareState.hungry ||
+              state.productionState == AnimalProductionState.needsFeeding)) {
+        station.foodCharges--;
+        final updated = state.copyWith(
+          careState: AnimalCareState.happy,
+          productionState: AnimalProductionState.readyToProduce,
+          secondsSinceFed: 0,
+          lastFedAt: DateTime.now(),
+        );
+        _states[entry.key] = updated;
+        _components[entry.key]?.state = updated;
+        _components[entry.key]?.sendToEat();
+      }
+    }
+
+    return FeedResult(
+      success: true,
+      message: 'Added feed to ${enclosure.name}!',
+      producedItemId: null,
+    );
   }
 
   @override
@@ -294,15 +401,25 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     }
 
     final newState = state.copyWith(
-      careState: AnimalCareState.content,
+      careState: AnimalCareState.happy,
+      productionState: data.produces
+          ? (state.productionState == AnimalProductionState.productReady
+                ? AnimalProductionState.productReady
+                : AnimalProductionState.readyToProduce)
+          : AnimalProductionState.pet,
       secondsSinceFed: 0,
       lastFedAt: DateTime.now(),
     );
     _states[id] = newState;
+    final comp = _components[id];
+    if (comp != null) {
+      comp.state = newState;
+      comp.triggerEating();
+    }
 
     return FeedResult(
       success: true,
-      message: '${data.name} was fed and is happy.',
+      message: '${data.name} is happily eating!',
       producedItemId: null,
     );
   }
@@ -343,60 +460,116 @@ class AnimalsFeatureImpl implements AnimalsFeature {
         success: false,
         itemId: '',
         quantity: 0,
-        message: '${data.name} has nothing ready to collect.',
+        message: '${data.name} needs feeding or more time first.',
       );
     }
 
     final newState = state.copyWith(
-      productionState: AnimalProductionState.readyToProduce,
+      productionState: AnimalProductionState.needsFeeding,
       secondsSinceProduced: 0,
       lastProducedAt: DateTime.now(),
     );
     _states[id] = newState;
+    final comp = _components[id];
+    if (comp != null) {
+      comp.state = newState;
+      comp.triggerHappyReaction();
+    }
 
+    final label = _productLabel(data.produceItemId);
     return CollectResult(
       success: true,
       itemId: data.produceItemId,
       quantity: 1,
-      message: 'Collected ${data.produceItemId} from ${data.name}.',
+      message: 'You collected a $label!',
     );
+  }
+
+  static String _productLabel(String itemId) {
+    return switch (itemId) {
+      'animal_product_egg' => 'Fresh Egg',
+      'animal_product_milk' => 'Fresh Milk',
+      'animal_product_wool' => 'Soft Wool',
+      _ => itemId,
+    };
   }
 
   @override
   void togglePetFollow(String id, Vector2 playerPosition) {
     final comp = _components[id];
-    if (comp == null) return;
-    if (!comp.isPet) return;
+    if (comp == null || !comp.isPet) return;
 
     final state = _states[id];
     if (state == null) return;
 
     if (state.isFollowingPlayer) {
       comp.setFollowTarget(null);
+      _states[id] = state.copyWith(isFollowingPlayer: false);
     } else {
       comp.setFollowTarget(playerPosition);
+      comp.triggerHappyReaction();
+      _states[id] = state.copyWith(isFollowingPlayer: true);
     }
   }
 
   @override
   List<Map<String, dynamic>> animalStatesToJson() {
+    for (final comp in _components.values) {
+      final current = _states[comp.id];
+      if (current != null) {
+        _states[comp.id] = current.copyWith(position: comp.position.clone());
+      }
+    }
     return _states.values.map((s) => s.toJson()).toList();
   }
 
   @override
   void animalStatesFromJson(List<Map<String, dynamic>> json) {
+    if (json.isEmpty) return;
     _states.clear();
+    for (final comp in _components.values) {
+      comp.removeFromParent();
+    }
     _components.clear();
     for (final entry in json) {
       try {
-        final state = AnimalState.fromJson(entry);
+        final parsed = AnimalState.fromJson(entry);
+        final data =
+            _registry.dataFor(parsed.type) ??
+            createDefaultAnimalRegistry().dataFor(parsed.type);
+        if (data == null) continue;
+
+        final enclosure = _resolveEnclosure(
+          parsed.type,
+          parsed.enclosureId ?? data.enclosureId,
+        );
+        final pad = switch (parsed.type) {
+          AnimalType.cow => 8.0,
+          AnimalType.sheep => 6.0,
+          AnimalType.chicken => 4.0,
+          _ => 3.0,
+        };
+        final safePos = enclosure != null
+            ? enclosure.clampToWalkable(parsed.position, padding: pad)
+            : parsed.position;
+        final safeHome = enclosure != null
+            ? enclosure.clampToWalkable(
+                parsed.homeLocation ?? data.homeLocation,
+                padding: pad,
+              )
+            : (parsed.homeLocation ?? data.homeLocation);
+
+        final state = parsed.copyWith(
+          position: safePos,
+          homeLocation: safeHome,
+          enclosureId: enclosure?.id,
+        );
         _states[state.id] = state;
         final comp = AnimalComponent(
-          animalData:
-              _registry.dataFor(state.type) ??
-              createDefaultAnimalRegistry().dataFor(state.type)!,
+          animalData: data,
           state: state,
-        )..position.setValues(state.position.x, state.position.y);
+          enclosure: enclosure,
+        )..position.setValues(safePos.x, safePos.y);
         _components[state.id] = comp;
       } on AppException {
         // Skip malformed entries safely.

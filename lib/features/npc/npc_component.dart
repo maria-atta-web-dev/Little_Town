@@ -1,80 +1,206 @@
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
-import 'package:vector_math/vector_math.dart';
 
 import 'npc_data.dart';
 
-/// Procedurally drawn NPC character component.
-///
-/// Renders an original pixel-style villager using canvas drawing. No external
-/// image assets are required. Supports idle and walking animations in four
-/// cardinal directions, plus a simple talk animation.
+/// Procedurally drawn 2.5D NPC character component with collision avoidance,
+/// assigned area clamping, conversation facing, and cached paint instances.
 class NPCComponent extends PositionComponent {
   NPCComponent({
     required this.npcData,
-    this.walkSpeed = 60.0,
-    this.pixelSize = 3.0,
-  }) : super(size: Vector2.all(16.0));
+    this.walkSpeed = 52.0,
+    this.pixelSize = 4.0,
+  }) : super(size: Vector2(24, 28), anchor: Anchor.center);
 
-  /// Data definition for this NPC.
   final NPCData npcData;
-
-  /// Movement speed in logical pixels per second.
   final double walkSpeed;
-
-  /// Size of each pixel block in procedural artwork.
   final double pixelSize;
 
   NPCAnimationState _state = NPCAnimationState.idle;
   NPCDirection _direction = NPCDirection.down;
 
   double _animationTimer = 0.0;
+  double _blinkTimer = 0.0;
+  Vector2? _target;
+  final Vector2 _velocity = Vector2.zero();
+  double _talkTimer = 0.0;
+  bool _inConversation = false;
+  double _stuckTimer = 0.0;
+  double _detourTimer = 0.0;
+  final Vector2 _detourDir = Vector2.zero();
+  List<ui.Rect> _solids = const <ui.Rect>[];
+  ui.Rect? _worldBounds;
 
-  /// Current animation state.
+  static final ui.Paint _fillPaint = ui.Paint();
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x44000000);
+  static final ui.Paint _pantsPaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B3A5A);
+  static final ui.Paint _bootPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+  static final ui.Paint _eyePaint = ui.Paint()
+    ..color = const ui.Color(0xFF1A1A1A);
+  static final ui.Paint _highlightPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFFFFF);
+  static final ui.Paint _blushPaint = ui.Paint()
+    ..color = const ui.Color(0x44E57373);
+  static final ui.Paint _bubblePaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFF59D);
+
   NPCAnimationState get state => _state;
-
-  /// Current facing direction.
   NPCDirection get direction => _direction;
-
-  /// Unique NPC identifier.
   String get id => npcData.id;
-
-  /// Display name.
   String get name => npcData.name;
+  Vector2? get currentTarget => _target;
 
-  /// World-space hitbox for collision and interaction range checks.
   ui.Rect get hitbox {
     final hw = size.x / 2;
     final hh = size.y / 2;
     return ui.Rect.fromLTWH(position.x - hw, position.y - hh, size.x, size.y);
   }
 
-  /// Sets movement target and starts walking.
+  /// Updates solid obstacles and world bounds used to steer cleanly around
+  /// buildings, fences, water, and crop plots.
+  void setNavigationConstraints({
+    required List<ui.Rect> solids,
+    ui.Rect? worldBounds,
+  }) {
+    _solids = solids;
+    _worldBounds = worldBounds;
+  }
+
+  /// Sets movement target and starts walking if not already heading there.
   void setTarget(Vector2 target) {
-    _target = target;
-    _state = NPCAnimationState.walking;
+    final clamped = _clampToAssignedArea(target);
+    if (_target != null && (_target! - clamped).length < 1.0) {
+      return;
+    }
+    _target = clamped;
+    _stuckTimer = 0.0;
+    _detourTimer = 0.0;
+    if (!_inConversation && _state != NPCAnimationState.talking) {
+      _state = NPCAnimationState.walking;
+    }
   }
 
   /// Stops movement and returns to idle.
   void stop() {
+    _target = null;
+    _detourTimer = 0.0;
     _state = NPCAnimationState.idle;
     _velocity.setZero();
   }
 
-  /// Begins the talk animation briefly.
+  /// Begins the talk animation and pauses walking during active dialogue.
   void talk() {
+    _inConversation = true;
     _state = NPCAnimationState.talking;
     _talkTimer = 0.0;
+    _velocity.setZero();
   }
 
-  Vector2? _target;
-  final Vector2 _velocity = Vector2.zero();
-  double _talkTimer = 0.0;
+  /// Ends active conversation mode so the NPC can resume its schedule.
+  void endConversation() {
+    _inConversation = false;
+    if (_state == NPCAnimationState.talking) {
+      _state = NPCAnimationState.idle;
+    }
+  }
+
+  /// Turns the NPC to face [targetPoint] (e.g. the approaching player).
+  void faceToward(Vector2 targetPoint) {
+    final diff = targetPoint - position;
+    if (diff.length2 > 1.0) {
+      _direction = _directionFromVector(diff);
+    }
+  }
+
+  Vector2 _clampToAssignedArea(Vector2 point) {
+    var x = point.x;
+    var y = point.y;
+    final area = npcData.assignedArea;
+    if (area != null) {
+      x = x.clamp(area.left, area.right).toDouble();
+      y = y.clamp(area.top, area.bottom).toDouble();
+    }
+    if (_worldBounds != null) {
+      x = x.clamp(_worldBounds!.left + 12, _worldBounds!.right - 12).toDouble();
+      y = y.clamp(_worldBounds!.top + 14, _worldBounds!.bottom - 14).toDouble();
+    }
+    return Vector2(x, y);
+  }
+
+  bool _collidesAt(double x, double y) => _blockingSolidAt(x, y) != null;
+
+  /// Returns whether [point] is unobstructed by solid obstacles.
+  bool isWalkablePoint(Vector2 point) {
+    final clamped = _clampToAssignedArea(point);
+    if ((clamped - point).length > 1.0) {
+      return false;
+    }
+    return !_collidesAt(clamped.x, clamped.y);
+  }
+
+  ui.Rect? _blockingSolidAt(double x, double y) {
+    final bodyRect = ui.Rect.fromCenter(
+      center: ui.Offset(x, y + 3),
+      width: 16,
+      height: 14,
+    );
+    for (final solid in _solids) {
+      if (bodyRect.overlaps(solid)) {
+        return solid;
+      }
+    }
+    return null;
+  }
+
+  void _chooseDetour(ui.Rect blocker, Vector2 toTarget) {
+    final area = npcData.assignedArea;
+    final leftClear = blocker.left - 10.0;
+    final rightClear = blocker.right + 10.0;
+    final topClear = blocker.top - 10.0;
+    final bottomClear = blocker.bottom + 10.0;
+
+    if (toTarget.y.abs() >= toTarget.x.abs() * 0.45) {
+      final canLeft = area == null || leftClear >= area.left;
+      final canRight = area == null || rightClear <= area.right;
+      final leftCost =
+          (position.x - leftClear).abs() + (_target!.x - leftClear).abs();
+      final rightCost =
+          (rightClear - position.x).abs() + (_target!.x - rightClear).abs();
+      final goRight = canRight && (!canLeft || rightCost <= leftCost);
+      _detourDir.setValues(goRight ? 1.0 : -1.0, 0.0);
+    } else {
+      final canTop = area == null || topClear >= area.top;
+      final canBottom = area == null || bottomClear <= area.bottom;
+      final topCost =
+          (position.y - topClear).abs() + (_target!.y - topClear).abs();
+      final bottomCost =
+          (bottomClear - position.y).abs() + (_target!.y - bottomClear).abs();
+      final goDown = canBottom && (!canTop || bottomCost <= topCost);
+      _detourDir.setValues(0.0, goDown ? 1.0 : -1.0);
+    }
+    _detourTimer = 0.65;
+  }
 
   @override
   void update(double dt) {
     super.update(dt);
+    priority = position.y.toInt();
+    _blinkTimer += dt;
+
+    if (_inConversation) {
+      _state = NPCAnimationState.talking;
+      _velocity.setZero();
+      return;
+    }
 
     if (_state == NPCAnimationState.talking) {
       _talkTimer += dt;
@@ -91,16 +217,86 @@ class NPCComponent extends PositionComponent {
       final distance = diff.length;
       if (distance > 4.0) {
         final dir = diff.clone()..normalize();
-        _velocity.setFrom(dir);
-        _velocity.scale(walkSpeed);
-        _direction = _directionFromVector(dir);
-        final movement = _velocity.clone()..scale(dt);
-        position.add(movement);
+        var moved = false;
+
+        if (_detourTimer > 0) {
+          _detourTimer = max(0.0, _detourTimer - dt);
+          _velocity
+            ..setFrom(_detourDir)
+            ..scale(walkSpeed);
+          _direction = _directionFromVector(_detourDir);
+          final nextX = position.x + _velocity.x * dt;
+          final nextY = position.y + _velocity.y * dt;
+          if (!_collidesAt(nextX, nextY)) {
+            position.setValues(nextX, nextY);
+            moved = true;
+          } else {
+            _detourDir.negate();
+            final altX = position.x + _detourDir.x * walkSpeed * dt;
+            final altY = position.y + _detourDir.y * walkSpeed * dt;
+            if (!_collidesAt(altX, altY)) {
+              position.setValues(altX, altY);
+              moved = true;
+            } else {
+              _detourTimer = 0.0;
+            }
+          }
+          final probeX = position.x + dir.x * 10.0;
+          final probeY = position.y + dir.y * 10.0;
+          if (!_collidesAt(probeX, probeY)) {
+            _detourTimer = 0.0;
+          }
+        } else {
+          _velocity
+            ..setFrom(dir)
+            ..scale(walkSpeed);
+          _direction = _directionFromVector(dir);
+
+          final dx = _velocity.x * dt;
+          final dy = _velocity.y * dt;
+
+          final nextX = position.x + dx;
+          final blockX = _blockingSolidAt(nextX, position.y);
+          if (blockX == null && dx.abs() > 0.05) {
+            position.x = nextX;
+            moved = true;
+          }
+          final nextY = position.y + dy;
+          final blockY = _blockingSolidAt(position.x, nextY);
+          if (blockY == null && dy.abs() > 0.05) {
+            position.y = nextY;
+            moved = true;
+          }
+
+          final prevDist = distance;
+          final newDist = (_target! - position).length;
+          final blocker = blockY ?? blockX;
+          if (blocker != null && (!moved || prevDist - newDist < 0.08)) {
+            _chooseDetour(blocker, diff);
+          }
+        }
+
+        final clamped = _clampToAssignedArea(position);
+        position.setFrom(clamped);
+
+        if (!moved && _detourTimer <= 0) {
+          _stuckTimer += dt;
+          if (_stuckTimer > 1.4) {
+            stop();
+            return;
+          }
+        } else {
+          _stuckTimer = 0.0;
+        }
+
         _state = NPCAnimationState.walking;
         _animationTimer += dt;
       } else {
-        position.setValues(_target!.x, _target!.y);
+        if (!_collidesAt(_target!.x, _target!.y)) {
+          position.setValues(_target!.x, _target!.y);
+        }
         _target = null;
+        _detourTimer = 0.0;
         _velocity.setZero();
         _state = NPCAnimationState.idle;
         _animationTimer = 0.0;
@@ -112,9 +308,8 @@ class NPCComponent extends PositionComponent {
     }
   }
 
-  int get _walkFrame {
-    return (_animationTimer / 0.15).floor() % 4;
-  }
+  int get _walkFrame => (_animationTimer / 0.15).floor() % 4;
+  bool get _isBlinking => ((_blinkTimer + id.hashCode % 3) % 4.5) > 4.3;
 
   NPCDirection _directionFromVector(Vector2 v) {
     final absX = v.x.abs();
@@ -129,213 +324,237 @@ class NPCComponent extends PositionComponent {
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final paint = ui.Paint();
-    final size = pixelSize;
-    final cx = size * 2;
-    final cy = size * 2;
+    final unit = pixelSize;
+    final cx = size.x / 2;
+    final cy = size.y * 0.56;
 
-    switch (_state) {
-      case NPCAnimationState.idle:
-        _drawIdle(canvas, paint, size, cx, cy);
-      case NPCAnimationState.walking:
-        _drawWalking(canvas, paint, size, cx, cy);
-      case NPCAnimationState.talking:
-        _drawTalking(canvas, paint, size, cx, cy);
-    }
-  }
-
-  void _drawIdle(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy,
-  ) {
-    _drawHead(canvas, paint, size, cx, cy - size);
-    _drawBody(canvas, paint, size, cx, cy);
-    _drawArms(canvas, paint, size, cx, cy, idle: true);
-    _drawLegs(canvas, paint, size, cx, cy, frame: 0);
-  }
-
-  void _drawWalking(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy,
-  ) {
-    final frame = _walkFrame;
-    final legOffset = frame.isEven ? -size : size;
-    final armOffset = frame.isEven ? size : -size;
-
-    _drawHead(canvas, paint, size, cx, cy - size);
-    _drawBody(canvas, paint, size, cx, cy);
-    _drawArms(canvas, paint, size, cx, cy, offset: armOffset);
-    _drawLegs(canvas, paint, size, cx, cy, offset: legOffset, frame: frame);
-  }
-
-  void _drawTalking(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy,
-  ) {
-    _drawHead(canvas, paint, size, cx, cy - size);
-    _drawBody(canvas, paint, size, cx, cy);
-    _drawArms(canvas, paint, size, cx, cy, idle: true);
-    _drawLegs(canvas, paint, size, cx, cy, frame: 0);
-
-    // Speech bubble indicator above head
-    paint.color = const ui.Color(0xFFFFFF00);
-    final bubbleY = cy - size * 3.5;
     canvas.drawOval(
-      ui.Rect.fromLTWH(cx - size * 1.5, bubbleY, size * 3, size * 1.5),
-      paint,
+      ui.Rect.fromCenter(
+        center: ui.Offset(cx, size.y - 2),
+        width: unit * 3.8,
+        height: unit * 1.25,
+      ),
+      _shadowPaint,
     );
-    paint.color = const ui.Color(0xFF000000);
-    canvas.drawArc(
-      ui.Rect.fromLTWH(cx - size, bubbleY + size * 0.5, size * 2, size * 1),
-      0,
-      3.14159,
-      false,
-      paint,
-    );
-  }
 
-  void _drawHead(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy,
-  ) {
-    paint.color = _skinColor;
-    final head = ui.RRect.fromRectAndRadius(
-      ui.Rect.fromLTWH(cx - size, cy - size * 2, size * 2, size * 2),
-      const ui.Radius.circular(2.0),
-    );
-    canvas.drawRRect(head, paint);
+    final walkOffset = _state == NPCAnimationState.walking
+        ? (_walkFrame.isEven ? -unit * 0.5 : unit * 0.5)
+        : 0.0;
 
-    // Hair
-    paint.color = _hairColor;
+    final legW = unit * 0.85;
+    final legH = unit * 1.5;
+    final legTop = cy + unit * 1.0;
+    final leftTop = legTop + walkOffset * 0.4;
+    final rightTop = legTop - walkOffset * 0.4;
     canvas.drawRect(
-      ui.Rect.fromLTWH(cx - size, cy - size * 2, size * 2, size * 0.8),
-      paint,
+      ui.Rect.fromLTWH(cx - legW - 0.5, leftTop, legW, legH),
+      _pantsPaint,
     );
-  }
+    canvas.drawRect(
+      ui.Rect.fromLTWH(cx + 0.5, rightTop, legW, legH),
+      _pantsPaint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(
+        cx - legW - 0.5,
+        leftTop + legH * 0.68,
+        legW,
+        legH * 0.32,
+      ),
+      _bootPaint,
+    );
+    canvas.drawRect(
+      ui.Rect.fromLTWH(cx + 0.5, rightTop + legH * 0.68, legW, legH * 0.32),
+      _bootPaint,
+    );
 
-  void _drawBody(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy,
-  ) {
-    paint.color = _clothingColor;
-    final body = ui.Rect.fromLTWH(cx - size, cy - size, size * 2, size * 2);
-    canvas.drawRect(body, paint);
-  }
+    final torsoRRect = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromCenter(
+        center: ui.Offset(cx, cy + unit * 0.2),
+        width: unit * 2.5,
+        height: unit * 2.15,
+      ),
+      const ui.Radius.circular(2.5),
+    );
+    _fillPaint.color = _clothingColor;
+    canvas.drawRRect(torsoRRect, _fillPaint);
+    canvas.drawRRect(torsoRRect, _outlinePaint);
 
-  void _drawArms(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy, {
-    double offset = 0,
-    bool idle = false,
-  }) {
-    paint.color = _skinColor;
-    final armHeight = size * 1.5;
-    final armWidth = size * 0.8;
-
-    switch (_direction) {
-      case NPCDirection.down:
-      case NPCDirection.up:
-        canvas.drawRect(
-          ui.Rect.fromLTWH(
-            cx - size * 1.8 - armWidth + offset,
-            cy - size,
-            armWidth,
-            armHeight,
-          ),
-          paint,
-        );
-        canvas.drawRect(
-          ui.Rect.fromLTWH(
-            cx + size * 1.0 - offset,
-            cy - size,
-            armWidth,
-            armHeight,
-          ),
-          paint,
-        );
-      case NPCDirection.left:
-        canvas.drawRect(
-          ui.Rect.fromLTWH(
-            cx - size * 2,
-            cy - armHeight / 2,
-            armHeight,
-            armWidth,
-          ),
-          paint,
-        );
-      case NPCDirection.right:
-        canvas.drawRect(
-          ui.Rect.fromLTWH(cx + size, cy - armHeight / 2, armHeight, armWidth),
-          paint,
-        );
+    if (npcData.role == NPCRole.shopkeeper) {
+      _fillPaint.color = const ui.Color(0xFFFFF8E7);
+      canvas.drawRect(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, cy + unit * 0.4),
+          width: unit * 1.5,
+          height: unit * 1.6,
+        ),
+        _fillPaint,
+      );
+    } else if (npcData.role == NPCRole.carpenter) {
+      _fillPaint.color = const ui.Color(0xFF4E342E);
+      canvas.drawRect(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, cy + unit * 0.85),
+          width: unit * 2.5,
+          height: unit * 0.45,
+        ),
+        _fillPaint,
+      );
+    } else if (npcData.role == NPCRole.gardener) {
+      _fillPaint.color = const ui.Color(0xFF81C784);
+      canvas.drawRect(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, cy + unit * 0.45),
+          width: unit * 1.4,
+          height: unit * 1.4,
+        ),
+        _fillPaint,
+      );
     }
-  }
 
-  void _drawLegs(
-    ui.Canvas canvas,
-    ui.Paint paint,
-    double size,
-    double cx,
-    double cy, {
-    double offset = 0,
-    int frame = 0,
-  }) {
-    paint.color = const ui.Color(0xFF2B3A5A);
+    _fillPaint.color = _skinColor;
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(
+          cx - unit * 1.9,
+          cy - unit * 0.65 - walkOffset * 0.35,
+          unit * 0.65,
+          unit * 1.6,
+        ),
+        const ui.Radius.circular(1.5),
+      ),
+      _fillPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(
+          cx + unit * 1.25,
+          cy - unit * 0.65 + walkOffset * 0.35,
+          unit * 0.65,
+          unit * 1.6,
+        ),
+        const ui.Radius.circular(1.5),
+      ),
+      _fillPaint,
+    );
 
-    switch (_direction) {
-      case NPCDirection.down:
-      case NPCDirection.up:
-        canvas.drawRect(
-          ui.Rect.fromLTWH(cx - size + offset, cy, size, size * 1.5),
-          paint,
+    final headRect = ui.Rect.fromCenter(
+      center: ui.Offset(cx, cy - unit * 1.6),
+      width: unit * 2.55,
+      height: unit * 2.35,
+    );
+    final headRRect = ui.RRect.fromRectAndRadius(
+      headRect,
+      const ui.Radius.circular(3.0),
+    );
+    canvas.drawRRect(headRRect, _fillPaint);
+    canvas.drawRRect(headRRect, _outlinePaint);
+
+    _fillPaint.color = _hairColor;
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(
+          headRect.left - 0.5,
+          headRect.top - 1.5,
+          headRect.width + 1,
+          unit * 1.0,
+        ),
+        const ui.Radius.circular(2.2),
+      ),
+      _fillPaint,
+    );
+
+    if (npcData.role == NPCRole.farmer) {
+      _fillPaint.color = const ui.Color(0xFFE6C27A);
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.left - 2.5,
+            headRect.top - 2.5,
+            headRect.width + 5,
+            unit * 0.75,
+          ),
+          const ui.Radius.circular(2.0),
+        ),
+        _fillPaint,
+      );
+    } else if (npcData.role == NPCRole.fisher) {
+      _fillPaint.color = const ui.Color(0xFF1E88E5);
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.left - 0.5,
+            headRect.top - 2.5,
+            headRect.width + 1,
+            unit * 0.9,
+          ),
+          const ui.Radius.circular(2.5),
+        ),
+        _fillPaint,
+      );
+    }
+
+    if (_direction != NPCDirection.up) {
+      final eyeY = headRect.center.dy + 0.5;
+      if (_isBlinking) {
+        canvas.drawLine(
+          ui.Offset(cx - unit * 0.65, eyeY),
+          ui.Offset(cx - unit * 0.35, eyeY),
+          _outlinePaint,
         );
-        canvas.drawRect(
-          ui.Rect.fromLTWH(cx + offset, cy, size, size * 1.5),
-          paint,
+        canvas.drawLine(
+          ui.Offset(cx + unit * 0.35, eyeY),
+          ui.Offset(cx + unit * 0.65, eyeY),
+          _outlinePaint,
         );
-      case NPCDirection.left:
-      case NPCDirection.right:
-        canvas.drawRect(
-          ui.Rect.fromLTWH(cx - size / 2, cy + offset, size * 1.5, size),
-          paint,
+      } else {
+        canvas.drawCircle(ui.Offset(cx - unit * 0.5, eyeY), 1.25, _eyePaint);
+        canvas.drawCircle(ui.Offset(cx + unit * 0.5, eyeY), 1.25, _eyePaint);
+        canvas.drawCircle(
+          ui.Offset(cx - unit * 0.5 - 0.35, eyeY - 0.35),
+          0.45,
+          _highlightPaint,
         );
-        canvas.drawRect(
-          ui.Rect.fromLTWH(cx + size / 2, cy + offset, size * 1.5, size),
-          paint,
+        canvas.drawCircle(
+          ui.Offset(cx + unit * 0.5 - 0.35, eyeY - 0.35),
+          0.45,
+          _highlightPaint,
         );
+      }
+      canvas.drawCircle(
+        ui.Offset(cx - unit * 0.8, eyeY + 1.8),
+        1.1,
+        _blushPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(cx + unit * 0.8, eyeY + 1.8),
+        1.1,
+        _blushPaint,
+      );
+    }
+
+    if (_state == NPCAnimationState.talking) {
+      final bubbleRRect = ui.RRect.fromRectAndRadius(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, headRect.top - unit * 1.4),
+          width: unit * 2.8,
+          height: unit * 1.4,
+        ),
+        const ui.Radius.circular(4.0),
+      );
+      canvas.drawRRect(bubbleRRect, _bubblePaint);
+      canvas.drawRRect(bubbleRRect, _outlinePaint);
     }
   }
 
   ui.Color get _skinColor {
     switch (npcData.personality) {
-      case NPCPersonality.cheerful:
-        return const ui.Color(0xFFEAC6A6);
       case NPCPersonality.gruff:
-        return const ui.Color(0xFFD4A373);
-      case NPCPersonality.gentle:
-        return const ui.Color(0xFFEAC6A6);
       case NPCPersonality.curious:
         return const ui.Color(0xFFD4A373);
+      case NPCPersonality.cheerful:
+      case NPCPersonality.gentle:
       case NPCPersonality.calm:
-        return const ui.Color(0xFFEAC6A6);
       case NPCPersonality.energetic:
         return const ui.Color(0xFFEAC6A6);
     }
@@ -378,17 +597,6 @@ class NPCComponent extends PositionComponent {
   }
 }
 
-/// Animation states for an NPC character.
-enum NPCAnimationState {
-  /// Character is standing still.
-  idle,
+enum NPCAnimationState { idle, walking, talking }
 
-  /// Character is walking.
-  walking,
-
-  /// Character is talking (speech bubble shown).
-  talking,
-}
-
-/// Cardinal facing directions for an NPC.
 enum NPCDirection { down, up, left, right }

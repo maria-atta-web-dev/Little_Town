@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/economy/selling.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
 
-/// Inventory screen showing items in a grid with details and actions.
-///
-/// Displays all inventory items as slots with icons, quantities, and
-/// descriptions. Supports category filtering, item selection, and selling.
+/// Inventory screen showing items in a grid with high-contrast details and
+/// selling actions.
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({
     super.key,
@@ -61,18 +60,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return;
     }
 
-    final quantity = sellable.quantity;
-    final result = widget.selling.sell(_selectedItemId!, quantity);
+    final result = widget.selling.sell(_selectedItemId!, sellable.quantity);
 
     setState(() {
-      switch (result.result) {
-        case SellResult.success:
-          _selectedItemId = null;
-        case SellResult.insufficientQuantity:
-        case SellResult.itemNotSellable:
-        case SellResult.itemNotFound:
-        case SellResult.invalidQuantity:
-          break;
+      if (result.result == SellResult.success) {
+        _selectedItemId = null;
       }
     });
   }
@@ -96,18 +88,21 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
+  InventorySlot? _findSelectedSlot(List<InventorySlot> slots, Item? item) {
+    if (item == null) return null;
+    for (final slot in slots) {
+      if (slot.itemId == item.id) return slot;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final slots = _filteredSlots;
     final selectedItem = _selectedItemId != null
         ? widget.itemRegistry.itemById(_selectedItemId!)
         : null;
-    final selectedSlot = selectedItem != null
-        ? slots.firstWhere(
-            (s) => s.itemId == selectedItem.id,
-            orElse: () => throw StateError('not found'),
-          )
-        : null;
+    final selectedSlot = _findSelectedSlot(slots, selectedItem);
 
     return Scaffold(
       appBar: AppBar(
@@ -117,18 +112,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
           onPressed: widget.onClose,
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.all(16),
+          Container(
+            margin: const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: AppTheme.cozyCard(radius: 16),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.monetization_on, color: Colors.amber),
-                const SizedBox(width: 6),
+                const Icon(
+                  Icons.monetization_on,
+                  color: CozyPalette.honeyGold,
+                  size: 18,
+                ),
+                const SizedBox(width: 5),
                 Text(
                   '${widget.economy.coins}',
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    color: Colors.amber,
+                    color: CozyPalette.inkDark,
                   ),
                 ),
               ],
@@ -136,22 +138,29 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _buildCategoryFilter(),
-          Expanded(child: _buildInventoryGrid(slots)),
-          _buildDetailsPanel(selectedItem, selectedSlot),
-        ],
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildCategoryFilter(),
+            Expanded(child: _buildInventoryGrid(slots)),
+            _buildDetailsPanel(selectedItem, selectedSlot),
+          ],
+        ),
       ),
       bottomNavigationBar: _buildBottomBar(selectedItem, selectedSlot),
     );
   }
 
   Widget _buildCategoryFilter() {
-    return SizedBox(
-      height: 44,
+    return Container(
+      height: 52,
+      decoration: const BoxDecoration(
+        color: CozyPalette.warmSand,
+        border: Border(bottom: BorderSide(color: CozyPalette.sandBorder)),
+      ),
       child: ListView(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         children: [
           _buildCategoryChip(null, 'All'),
           for (final category in _categories)
@@ -174,9 +183,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
             _selectedItemId = null;
           });
         },
-        backgroundColor: Colors.black.withValues(alpha: 0.2),
-        selectedColor: Colors.green.withValues(alpha: 0.4),
+        backgroundColor: CozyPalette.cardCream,
+        selectedColor: CozyPalette.meadowGreen,
         checkmarkColor: Colors.white,
+        side: BorderSide(
+          color: isSelected ? CozyPalette.forestGreen : CozyPalette.sandBorder,
+        ),
+        labelStyle: TextStyle(
+          color: isSelected ? Colors.white : CozyPalette.inkDark,
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+        ),
       ),
     );
   }
@@ -207,16 +223,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.inventory_outlined,
+              Icons.inventory_2_outlined,
               size: 64,
-              color: Colors.grey.withValues(alpha: 0.3),
+              color: CozyPalette.inkMuted.withValues(alpha: 0.45),
             ),
             const SizedBox(height: 12),
-            Text(
+            const Text(
               'Inventory is empty',
               style: TextStyle(
-                color: Colors.grey.withValues(alpha: 0.6),
+                color: CozyPalette.inkMuted,
                 fontSize: 16,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -224,186 +241,198 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
     }
 
-    return GridView.builder(
-      padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        childAspectRatio: 0.85,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-      ),
-      itemCount: slots.length,
-      itemBuilder: (context, index) {
-        final slot = slots[index];
-        final item = widget.itemRegistry.itemById(slot.itemId);
-        final isSelected = _selectedItemId == slot.itemId;
-
-        return GestureDetector(
-          onTap: () => _selectItem(item != null ? slot.itemId : null),
-          child: Container(
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? Colors.green.withValues(alpha: 0.3)
-                  : Colors.black.withValues(alpha: 0.3),
-              border: Border.all(
-                color: isSelected
-                    ? Colors.green
-                    : Colors.white.withValues(alpha: 0.3),
-                width: 2,
-              ),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Expanded(
-                  child: Center(
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: (item?.iconColor ?? Colors.white).withValues(
-                          alpha: 0.8,
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _iconForCategory(
-                          item?.category ?? ItemCategory.special,
-                        ),
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item?.name ?? slot.itemId,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (slot.quantity > 1)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${slot.quantity}',
-                      style: const TextStyle(
-                        color: Colors.amber,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 560
+            ? 5
+            : (constraints.maxWidth >= 420 ? 4 : 3);
+        return GridView.builder(
+          padding: const EdgeInsets.all(12),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            childAspectRatio: 0.9,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
           ),
+          itemCount: slots.length,
+          itemBuilder: (context, index) {
+            final slot = slots[index];
+            final item = widget.itemRegistry.itemById(slot.itemId);
+            final isSelected = _selectedItemId == slot.itemId;
+
+            return GestureDetector(
+              onTap: () => _selectItem(item != null ? slot.itemId : null),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                decoration: AppTheme.cozyCard(selected: isSelected, radius: 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: item?.iconColor ?? Colors.grey,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white70,
+                              width: 1.5,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x26000000),
+                                blurRadius: 4,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            _iconForCategory(
+                              item?.category ?? ItemCategory.special,
+                            ),
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item?.name ?? AppTheme.formatDisplayId(slot.itemId),
+                      style: const TextStyle(
+                        color: CozyPalette.inkDark,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        height: 1.15,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (slot.quantity > 1)
+                      Container(
+                        margin: const EdgeInsets.only(top: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CozyPalette.warmSand,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: CozyPalette.sandBorder),
+                        ),
+                        child: Text(
+                          '${slot.quantity}',
+                          style: const TextStyle(
+                            color: CozyPalette.forestGreen,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
   }
 
   Widget _buildDetailsPanel(Item? item, InventorySlot? slot) {
-    if (item == null) {
+    if (item == null || slot == null) {
       return Container(
-        height: 140,
-        color: Colors.black.withValues(alpha: 0.1),
+        height: 112,
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: CozyPalette.warmSand,
+          border: Border(top: BorderSide(color: CozyPalette.sandBorder)),
+        ),
         child: const Center(
           child: Text(
             'Select an item to view details',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+            style: TextStyle(color: CozyPalette.inkMuted, fontSize: 14),
           ),
         ),
       );
     }
 
     final isSellable = item.isSellable && item.sellValue != null;
-    final quantity = slot?.quantity ?? 0;
+    final quantity = slot.quantity;
 
     return Container(
-      height: 140,
-      color: Colors.black.withValues(alpha: 0.2),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: item.iconColor.withValues(alpha: 0.8),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    _iconForCategory(item.category),
-                    color: Colors.white,
-                    size: 18,
-                  ),
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: CozyPalette.cardCream,
+        border: Border(top: BorderSide(color: CozyPalette.sandBorder)),
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: item.iconColor,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        '${_categoryLabel(item.category)}  •  Qty: $quantity',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+                child: Icon(
+                  _iconForCategory(item.category),
+                  color: Colors.white,
+                  size: 18,
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              item.description,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.8),
-                fontSize: 13,
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (isSellable) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Sell price: ${item.sellValue} coins each',
-                style: const TextStyle(
-                  color: Colors.amber,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      style: const TextStyle(
+                        color: CozyPalette.inkDark,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      '${_categoryLabel(item.category)}  •  Qty: $quantity',
+                      style: const TextStyle(
+                        color: CozyPalette.inkMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.description,
+            style: const TextStyle(color: CozyPalette.inkMuted, fontSize: 12),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (isSellable) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Sell price: ${item.sellValue} coins each',
+              style: const TextStyle(
+                color: CozyPalette.honeyGold,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -414,26 +443,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
 
     final isSellable = item.isSellable && item.sellValue != null;
+    if (!isSellable) {
+      return const SizedBox.shrink();
+    }
 
-    return Container(
-      height: 56,
-      color: Colors.black.withValues(alpha: 0.3),
-      child: Row(
-        children: [
-          if (isSellable) ...[
-            Expanded(
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.sell, size: 20),
-                label: const Text('Sell All'),
-                onPressed: _sellSelected,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.amber,
-                  foregroundColor: Colors.black,
-                ),
-              ),
-            ),
-          ],
-        ],
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        color: CozyPalette.cardCream,
+        child: ElevatedButton.icon(
+          icon: const Icon(Icons.sell, size: 20),
+          label: const Text('Sell All'),
+          onPressed: _sellSelected,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: CozyPalette.honeyGold,
+            foregroundColor: Colors.white,
+          ),
+        ),
       ),
     );
   }

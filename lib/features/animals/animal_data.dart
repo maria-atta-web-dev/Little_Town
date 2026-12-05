@@ -37,6 +37,7 @@ class AnimalData {
     required this.produceItemId,
     required this.produceIntervalSeconds,
     required this.hungerIntervalSeconds,
+    this.enclosureId,
     this.baseFriendship = 0,
     this.description = '',
   });
@@ -51,6 +52,7 @@ class AnimalData {
   final String produceItemId;
   final int produceIntervalSeconds;
   final int hungerIntervalSeconds;
+  final String? enclosureId;
   final int baseFriendship;
   final String description;
 
@@ -69,6 +71,7 @@ class AnimalState {
     required this.type,
     required this.position,
     this.homeLocation,
+    this.enclosureId,
     this.careState = AnimalCareState.content,
     this.productionState = AnimalProductionState.needsFeeding,
     this.secondsSinceFed = 0,
@@ -82,6 +85,7 @@ class AnimalState {
   final AnimalType type;
   final Vector2 position;
   final Vector2? homeLocation;
+  final String? enclosureId;
   final AnimalCareState careState;
   final AnimalProductionState productionState;
   final int secondsSinceFed;
@@ -95,6 +99,7 @@ class AnimalState {
     AnimalType? type,
     Vector2? position,
     Vector2? homeLocation,
+    String? enclosureId,
     AnimalCareState? careState,
     AnimalProductionState? productionState,
     int? secondsSinceFed,
@@ -108,6 +113,7 @@ class AnimalState {
       type: type ?? this.type,
       position: position ?? this.position,
       homeLocation: homeLocation ?? this.homeLocation,
+      enclosureId: enclosureId ?? this.enclosureId,
       careState: careState ?? this.careState,
       productionState: productionState ?? this.productionState,
       secondsSinceFed: secondsSinceFed ?? this.secondsSinceFed,
@@ -126,6 +132,7 @@ class AnimalState {
       'position_y': position.y,
       'home_x': homeLocation?.x,
       'home_y': homeLocation?.y,
+      if (enclosureId != null) 'enclosureId': enclosureId,
       'careState': careState.index,
       'productionState': productionState.index,
       'secondsSinceFed': secondsSinceFed,
@@ -137,9 +144,21 @@ class AnimalState {
   }
 
   factory AnimalState.fromJson(Map<String, dynamic> json) {
+    final typeIdx = (json['type'] as int? ?? 0).clamp(
+      0,
+      AnimalType.values.length - 1,
+    );
+    final careIdx = (json['careState'] as int? ?? 1).clamp(
+      0,
+      AnimalCareState.values.length - 1,
+    );
+    final prodIdx = (json['productionState'] as int? ?? 0).clamp(
+      0,
+      AnimalProductionState.values.length - 1,
+    );
     return AnimalState(
       id: json['id'] as String? ?? '',
-      type: AnimalType.values[json['type'] as int? ?? 0],
+      type: AnimalType.values[typeIdx],
       position: Vector2(
         (json['position_x'] as num? ?? 0).toDouble(),
         (json['position_y'] as num? ?? 0).toDouble(),
@@ -150,9 +169,9 @@ class AnimalState {
               (json['home_y'] as num).toDouble(),
             )
           : null,
-      careState: AnimalCareState.values[json['careState'] as int? ?? 1],
-      productionState:
-          AnimalProductionState.values[json['productionState'] as int? ?? 0],
+      enclosureId: json['enclosureId'] as String?,
+      careState: AnimalCareState.values[careIdx],
+      productionState: AnimalProductionState.values[prodIdx],
       secondsSinceFed: json['secondsSinceFed'] as int? ?? 0,
       secondsSinceProduced: json['secondsSinceProduced'] as int? ?? 0,
       lastFedAt: _readDateTime(json, 'lastFedAt'),
@@ -201,14 +220,15 @@ AnimalRegistry createDefaultAnimalRegistry() {
       type: AnimalType.chicken,
       category: AnimalCategory.farm,
       name: 'Chicken',
-      homeLocation: Vector2(200, 550),
-      wanderRange: 80.0,
-      walkSpeed: 30.0,
+      enclosureId: 'enclosure_chicken',
+      homeLocation: Vector2(436, 480),
+      wanderRange: 44.0,
+      walkSpeed: 26.0,
       feedItemId: 'material_fiber',
-      produceItemId: 'craft_seed_bag',
-      produceIntervalSeconds: 300,
-      hungerIntervalSeconds: 600,
-      description: 'A friendly chicken that lays eggs.',
+      produceItemId: 'animal_product_egg',
+      produceIntervalSeconds: 600,
+      hungerIntervalSeconds: 2400,
+      description: 'A friendly hen that lays fresh eggs when fed.',
     ),
   );
   registry.register(
@@ -216,14 +236,15 @@ AnimalRegistry createDefaultAnimalRegistry() {
       type: AnimalType.cow,
       category: AnimalCategory.farm,
       name: 'Cow',
-      homeLocation: Vector2(320, 550),
-      wanderRange: 100.0,
-      walkSpeed: 25.0,
+      enclosureId: 'enclosure_cow',
+      homeLocation: Vector2(452, 745),
+      wanderRange: 54.0,
+      walkSpeed: 16.0,
       feedItemId: 'material_fiber',
-      produceItemId: 'food_apple',
-      produceIntervalSeconds: 600,
-      hungerIntervalSeconds: 900,
-      description: 'A gentle cow that produces milk.',
+      produceItemId: 'animal_product_milk',
+      produceIntervalSeconds: 900,
+      hungerIntervalSeconds: 3000,
+      description: 'A gentle dairy cow that gives fresh milk when fed.',
     ),
   );
   registry.register(
@@ -231,14 +252,15 @@ AnimalRegistry createDefaultAnimalRegistry() {
       type: AnimalType.sheep,
       category: AnimalCategory.farm,
       name: 'Sheep',
-      homeLocation: Vector2(440, 550),
-      wanderRange: 90.0,
-      walkSpeed: 28.0,
+      enclosureId: 'enclosure_sheep',
+      homeLocation: Vector2(436, 610),
+      wanderRange: 44.0,
+      walkSpeed: 20.0,
       feedItemId: 'material_fiber',
-      produceItemId: 'material_fiber',
-      produceIntervalSeconds: 900,
-      hungerIntervalSeconds: 1200,
-      description: 'A woolly sheep that produces fiber.',
+      produceItemId: 'animal_product_wool',
+      produceIntervalSeconds: 1080,
+      hungerIntervalSeconds: 3600,
+      description: 'A fluffy sheep that grows soft wool when fed.',
     ),
   );
   registry.register(
@@ -246,15 +268,15 @@ AnimalRegistry createDefaultAnimalRegistry() {
       type: AnimalType.dog,
       category: AnimalCategory.pet,
       name: 'Buddy',
-      homeLocation: Vector2(280, 480),
-      wanderRange: 60.0,
-      walkSpeed: 40.0,
+      homeLocation: Vector2(205, 305),
+      wanderRange: 42.0,
+      walkSpeed: 38.0,
       feedItemId: 'food_bread',
       produceItemId: '',
       produceIntervalSeconds: 0,
-      hungerIntervalSeconds: 1800,
+      hungerIntervalSeconds: 3600,
       baseFriendship: 10,
-      description: 'A loyal dog that follows the player.',
+      description: 'A loyal farm dog that loves company.',
     ),
   );
   registry.register(
@@ -262,15 +284,15 @@ AnimalRegistry createDefaultAnimalRegistry() {
       type: AnimalType.cat,
       category: AnimalCategory.pet,
       name: 'Miso',
-      homeLocation: Vector2(360, 480),
-      wanderRange: 50.0,
-      walkSpeed: 35.0,
+      homeLocation: Vector2(305, 305),
+      wanderRange: 38.0,
+      walkSpeed: 32.0,
       feedItemId: 'food_bread',
       produceItemId: '',
       produceIntervalSeconds: 0,
-      hungerIntervalSeconds: 1800,
+      hungerIntervalSeconds: 3600,
       baseFriendship: 5,
-      description: 'A curious cat that likes to nap in the sun.',
+      description: 'A cozy cat that enjoys sunny naps near the farmhouse.',
     ),
   );
 

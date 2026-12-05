@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:vector_math/vector_math.dart' hide Colors;
 
+import '../../../app/app_theme.dart';
 import '../../../features/player/player_model.dart';
 
-/// A touch virtual joystick that outputs a normalized movement direction.
-///
-/// The joystick consists of a fixed base and a movable knob. Dragging the
-/// knob within the base produces a direction vector used to move the player.
+/// A touch virtual joystick that outputs a normalized 360-degree direction.
 class VirtualJoystick extends StatefulWidget {
   const VirtualJoystick({super.key, required this.onDirectionChanged});
 
-  /// Called whenever the joystick direction changes.
   final ValueChanged<MovementInput> onDirectionChanged;
 
   @override
@@ -18,36 +15,51 @@ class VirtualJoystick extends StatefulWidget {
 }
 
 class _VirtualJoystickState extends State<VirtualJoystick> {
-  static const double _baseRadius = 48.0;
-  static const double _knobRadius = 20.0;
+  static const double _baseRadius = 50.0;
+  static const double _knobRadius = 21.0;
   static const double _maxKnobOffset = 32.0;
 
   final Vector2 _knobOffset = Vector2.zero();
 
-  void _onPanUpdate(DragUpdateDetails details) {
-    _knobOffset.setValues(
-      details.localPosition.dx - _baseRadius,
-      details.localPosition.dy - _baseRadius,
-    );
-    _knobOffset.clampScalar(0, _maxKnobOffset);
+  void _updateFromLocalPosition(Offset localPosition) {
+    final dx = localPosition.dx - _baseRadius;
+    final dy = localPosition.dy - _baseRadius;
+    _knobOffset.setValues(dx, dy);
+    final dist = _knobOffset.length;
+    if (dist > _maxKnobOffset && dist > 0) {
+      _knobOffset.scale(_maxKnobOffset / dist);
+    }
 
     final direction = _knobOffset / _maxKnobOffset;
-    widget.onDirectionChanged(MovementInput(direction: direction));
+    setState(() {});
+    widget.onDirectionChanged(
+      MovementInput(
+        direction: direction,
+        isRunning: dist > _maxKnobOffset * 0.85,
+      ),
+    );
   }
 
-  void _onPanEnd(DragEndDetails details) {
+  void _reset() {
     _knobOffset.setZero();
+    setState(() {});
     widget.onDirectionChanged(MovementInput(direction: Vector2.zero()));
   }
 
   @override
   Widget build(BuildContext context) {
+    final isRunning = _knobOffset.length > _maxKnobOffset * 0.85;
     return SizedBox(
       width: _baseRadius * 2,
       height: _baseRadius * 2,
       child: GestureDetector(
-        onPanUpdate: _onPanUpdate,
-        onPanEnd: _onPanEnd,
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) =>
+            _updateFromLocalPosition(details.localPosition),
+        onPanUpdate: (details) =>
+            _updateFromLocalPosition(details.localPosition),
+        onPanEnd: (_) => _reset(),
+        onPanCancel: _reset,
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -55,20 +67,74 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
               width: _baseRadius * 2,
               height: _baseRadius * 2,
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.2),
+                color: CozyPalette.hudGlass,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                border: Border.all(color: CozyPalette.hudBorder, width: 1.8),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x36000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 3),
+                  ),
+                ],
               ),
             ),
+            Container(
+              width: _baseRadius * 1.15,
+              height: _baseRadius * 1.15,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: CozyPalette.cardCream.withValues(alpha: 0.18),
+                  width: 1,
+                ),
+              ),
+            ),
+            for (final alignment in const [
+              Alignment.topCenter,
+              Alignment.bottomCenter,
+              Alignment.centerLeft,
+              Alignment.centerRight,
+            ])
+              Align(
+                alignment: alignment,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: CozyPalette.cardCream.withValues(alpha: 0.35),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
             Transform.translate(
               offset: Offset(_knobOffset.x, _knobOffset.y),
               child: Container(
                 width: _knobRadius * 2,
                 height: _knobRadius * 2,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  gradient: RadialGradient(
+                    colors: isRunning
+                        ? const [Color(0xFFFFFFFF), Color(0xFFDCECC8)]
+                        : const [CozyPalette.cardCream, Color(0xFFD6CCB6)],
+                  ),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white),
+                  border: Border.all(
+                    color: isRunning
+                        ? CozyPalette.meadowGreen
+                        : CozyPalette.cardCream,
+                    width: 2,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x45000000),
+                      blurRadius: 5,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
                 ),
               ),
             ),
