@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
@@ -15,6 +16,7 @@ import '../../features/farming/building_interior.dart';
 import '../../features/farming/crop_definitions.dart';
 import '../../features/farming/farming.dart';
 import '../../features/farming/farming_system.dart';
+import '../../features/farming/orchard.dart';
 import '../../features/fishing/fishing.dart';
 import '../../features/inventory/inventory.dart';
 import '../../features/npc/npc.dart';
@@ -35,11 +37,15 @@ class InteractionPrompt {
     required this.label,
     required this.kind,
     this.targetId,
+    this.enabled = true,
+    this.disabledReason,
   });
 
   final String label;
   final InteractionKind kind;
   final String? targetId;
+  final bool enabled;
+  final String? disabledReason;
 }
 
 enum InteractionKind {
@@ -48,6 +54,8 @@ enum InteractionKind {
   feedingStation,
   gate,
   storageChest,
+  woolPacking,
+  orchardTree,
   marketStall,
   buildingDoor,
   pond,
@@ -57,10 +65,74 @@ enum InteractionKind {
 
 /// Concise single-objective HUD tracker hint with optional world target.
 class ActiveObjectiveHint {
-  const ActiveObjectiveHint({required this.label, this.targetPosition});
+  const ActiveObjectiveHint({
+    required this.label,
+    this.instruction = '',
+    this.rewardText = '',
+    this.targetPosition,
+    this.isOffScreen = false,
+  });
 
   final String label;
+  final String instruction;
+  final String rewardText;
   final Vector2? targetPosition;
+  final bool isOffScreen;
+}
+
+/// Pulsing world-space beacon + arrow marking the active objective location.
+class ObjectiveMarkerComponent extends PositionComponent {
+  ObjectiveMarkerComponent({required this.targetProvider})
+    : super(size: Vector2.all(28), anchor: Anchor.center, priority: 900);
+
+  final Vector2? Function() targetProvider;
+  double _timer = 0.0;
+
+  static final ui.Paint _ringPaint = ui.Paint()
+    ..color = const ui.Color(0xCCFFD54F)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 2.0;
+  static final ui.Paint _arrowFill = ui.Paint()
+    ..color = const ui.Color(0xFFFFD54F);
+  static final ui.Paint _arrowStroke = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.1;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _timer += dt;
+  }
+
+  @override
+  void render(ui.Canvas canvas) {
+    final target = targetProvider();
+    if (target == null) return;
+    position.setFrom(target);
+
+    final pulse = 1.0 + math.sin(_timer * 4.5) * 0.16;
+    final bob = math.sin(_timer * 4.5) * 3.0;
+    final cx = size.x / 2;
+    final cy = size.y / 2;
+
+    canvas.drawOval(
+      ui.Rect.fromCenter(
+        center: ui.Offset(cx, cy + 8),
+        width: 24 * pulse,
+        height: 11 * pulse,
+      ),
+      _ringPaint,
+    );
+
+    final path = ui.Path()
+      ..moveTo(cx, cy - 2 + bob)
+      ..lineTo(cx - 6, cy - 11 + bob)
+      ..lineTo(cx + 6, cy - 11 + bob)
+      ..close();
+    canvas.drawPath(path, _arrowFill);
+    canvas.drawPath(path, _arrowStroke);
+  }
 }
 
 /// Root world container of the game scene.
@@ -92,7 +164,14 @@ class GameWorld extends World {
     );
     add(_environmentManager);
     add(_farmPlotGrid);
+    add(_orchardManager);
     add(_playerFeature.playerComponent);
+    add(
+      ObjectiveMarkerComponent(
+        targetProvider: () =>
+            isInsideBuilding ? null : currentObjectiveHint()?.targetPosition,
+      ),
+    );
   }
 
   static const double exteriorWidth = 1480.0;
@@ -136,6 +215,7 @@ class GameWorld extends World {
     spacing: 8.0,
     includeExpansion: true,
   );
+  final OrchardManager _orchardManager = OrchardManager();
   final PlayerFeatureImpl _playerFeature = PlayerFeatureImpl(
     config: const PlayerConfig(
       walkSpeed: 66.0,
@@ -199,6 +279,7 @@ class GameWorld extends World {
   PlayerFeatureImpl get playerFeature => _playerFeature;
   EnvironmentManager get environmentManager => _environmentManager;
   FarmPlotGrid get farmPlotGrid => _farmPlotGrid;
+  OrchardManager get orchardManager => _orchardManager;
   InventoryFeatureImpl get inventory => _inventory;
   CropRegistry get cropRegistry => _cropRegistry;
   SeedRegistry get seedRegistry => _seedRegistry;
@@ -246,11 +327,29 @@ class GameWorld extends World {
   }
 
   CookingFeatureImpl get cookingFeature {
-    _cookingFeature ??= CookingFeatureImpl(
-      registry: createDefaultCookingRecipeRegistry(),
-      inventory: _inventory,
-      economy: _economy,
-    );
+    if (_cookingFeature == null) {
+      final reg = createDefaultCookingRecipeRegistry();
+      reg.register(
+        const CookingRecipeData(
+          id: 'recipe_fruit_salad',
+          name: 'Orchard Fruit Salad',
+          description: 'Fresh orchard apple and orange medley.',
+          ingredients: [
+            CookingIngredient(itemId: 'food_apple', quantity: 1),
+            CookingIngredient(itemId: 'fruit_orange', quantity: 1),
+          ],
+          outputItemId: 'fruit_salad',
+          outputQuantity: 1,
+          energyRestored: 42,
+          cookDurationSeconds: 3,
+        ),
+      );
+      _cookingFeature = CookingFeatureImpl(
+        registry: reg,
+        inventory: _inventory,
+        economy: _economy,
+      );
+    }
     return _cookingFeature!;
   }
 
@@ -555,6 +654,7 @@ class GameWorld extends World {
     _setupAnimalEnclosures();
 
     _farmPlotGrid.createGrid(const ui.Offset(58, 480));
+    _orchardManager.initializeDefaultOrchard();
     farmingSystem;
     farmingSystem.selectTool(ToolType.hoe);
 
@@ -692,6 +792,137 @@ class GameWorld extends World {
     _cameraController.setWorldBounds(exteriorBounds);
     _cameraController.snapToTarget();
     notifyHud();
+  }
+
+  /// Places [feedItemId] inside the animal's enclosure, walks the animal to it,
+  /// and starts its eating + production cycle after validating compatibility.
+  FeedResult feedAnimalInteractive(String animalId, String feedItemId) {
+    if (!_inventory.has(feedItemId, 1)) {
+      return const FeedResult(
+        success: false,
+        message: 'You do not have that food in your Bag.',
+        producedItemId: null,
+      );
+    }
+    final comp = _animalsFeature.componentFor(animalId);
+    if (comp == null) {
+      return const FeedResult(
+        success: false,
+        message: 'Animal not found nearby.',
+        producedItemId: null,
+      );
+    }
+    final enc = comp.enclosure;
+    final rawSpot = comp.position + Vector2(18, 6);
+    final dropSpot = enc != null
+        ? enc.clampToWalkable(rawSpot, padding: 6.0)
+        : rawSpot;
+    final feedPile = PlacedFeedComponent(
+      worldPosition: dropSpot,
+      feedItemId: feedItemId,
+    );
+    final result = _animalsFeature.feedAnimal(
+      animalId,
+      feedItemId,
+      walkToFoodSpot: dropSpot,
+      onArrivedAtFood: () {
+        if (feedPile.isMounted) {
+          feedPile.removeFromParent();
+        }
+      },
+    );
+    if (result.success) {
+      _inventory.remove(feedItemId, 1);
+      add(feedPile);
+      reportQuestProgress(ObjectiveType.feedAnimal, 'any');
+      notifyHud();
+    }
+    return result;
+  }
+
+  /// Packs 1 Raw Wool into 1 Packaged Wool at the Wool Packing Table.
+  ({bool success, String message}) packWool() {
+    if (!_inventory.has('animal_product_wool', 1)) {
+      return (
+        success: false,
+        message: 'Shear Raw Wool from a sheep before packing!',
+      );
+    }
+    _inventory.remove('animal_product_wool', 1);
+    final def = _itemRegistry.itemById('packaged_wool');
+    _inventory.add('packaged_wool', 1, def);
+    notifyHud();
+    return (
+      success: true,
+      message: 'Packed Raw Wool into Packaged Wool (sell for 85c)!',
+    );
+  }
+
+  /// Plants [saplingItemId] in an empty [slot] in the South Orchard.
+  ({bool success, String message}) plantOrchardSapling(
+    OrchardTreeComponent slot,
+    String saplingItemId,
+  ) {
+    if (slot.isPlanted) {
+      return (success: false, message: 'This orchard spot already has a tree.');
+    }
+    final def = _orchardManager.registry.bySaplingId(saplingItemId);
+    if (def == null) {
+      return (success: false, message: 'Select a valid fruit sapling.');
+    }
+    if (!_inventory.has(saplingItemId, 1)) {
+      return (success: false, message: 'You need a ${def.name} sapling.');
+    }
+    if (!slot.plant(def.type)) {
+      return (success: false, message: 'Could not plant sapling here.');
+    }
+    _inventory.remove(saplingItemId, 1);
+    notifyHud();
+    return (
+      success: true,
+      message: 'Planted ${def.name}! Water it to help it grow.',
+    );
+  }
+
+  /// Waters a planted fruit tree [slot].
+  ({bool success, String message}) waterOrchardTree(OrchardTreeComponent slot) {
+    if (!slot.isPlanted) {
+      return (success: false, message: 'Plant a fruit sapling first.');
+    }
+    if (slot.isRipe) {
+      return (success: false, message: 'Fruit is ripe and ready to harvest!');
+    }
+    if (slot.isWatered) {
+      return (success: false, message: 'This tree is already watered.');
+    }
+    slot.water();
+    consumeEnergy(1);
+    notifyHud();
+    return (
+      success: true,
+      message: 'Watered ${slot.treeDef?.name ?? 'fruit tree'}!',
+    );
+  }
+
+  /// Harvests ripe fruit from [slot] into inventory.
+  ({bool success, String message}) harvestOrchardTree(
+    OrchardTreeComponent slot,
+  ) {
+    final res = slot.harvest();
+    if (res == null) {
+      return (
+        success: false,
+        message: 'No ripe fruit ready yet — water and wait for harvest!',
+      );
+    }
+    final def = _itemRegistry.itemById(res.itemId);
+    _inventory.add(res.itemId, res.quantity, def);
+    consumeEnergy(1);
+    notifyHud();
+    return (
+      success: true,
+      message: 'Harvested ${res.quantity}x ${def?.name ?? res.itemId}!',
+    );
   }
 
   /// Finds the nearest enclosure gate within [range].
@@ -833,6 +1064,49 @@ class GameWorld extends World {
         targetId: 'farm_storage_chest',
       );
     }
+    if (chestObj != null && chestObj.id == 'wool_packing_station') {
+      final hasWool = _inventory.has('animal_product_wool', 1);
+      return InteractionPrompt(
+        label: hasWool ? 'Pack Raw Wool' : 'Wool Packing Table',
+        kind: InteractionKind.woolPacking,
+        targetId: 'wool_packing_station',
+        enabled: hasWool,
+        disabledReason: hasWool ? null : 'Shear Raw Wool from a sheep first.',
+      );
+    }
+    final orchardSlot = _orchardManager.nearestSlot(pos);
+    if (orchardSlot != null) {
+      if (!orchardSlot.isPlanted) {
+        final hasSapling = _orchardManager.registry.all.any(
+          (d) => _inventory.has(d.saplingItemId, 1),
+        );
+        return InteractionPrompt(
+          label: 'Plant Fruit Sapling',
+          kind: InteractionKind.orchardTree,
+          targetId: orchardSlot.slotId,
+          enabled: hasSapling,
+          disabledReason: hasSapling
+              ? null
+              : 'Buy saplings at the Supermarket.',
+        );
+      }
+      if (orchardSlot.isRipe) {
+        return InteractionPrompt(
+          label: 'Harvest ${orchardSlot.treeDef?.name ?? 'Fruit'}',
+          kind: InteractionKind.orchardTree,
+          targetId: orchardSlot.slotId,
+        );
+      }
+      return InteractionPrompt(
+        label: 'Water ${orchardSlot.treeDef?.name ?? 'Tree'}',
+        kind: InteractionKind.orchardTree,
+        targetId: orchardSlot.slotId,
+        enabled: !orchardSlot.isWatered,
+        disabledReason: orchardSlot.isWatered
+            ? 'Already watered! Growing...'
+            : null,
+      );
+    }
     final marketObj = _environmentManager.objectOverlapping(
       playerRect,
       id: 'market_stall',
@@ -862,15 +1136,53 @@ class GameWorld extends World {
     }
 
     if (farmingSystem.isNearPlot(pos)) {
-      final toolLabel = switch (farmingSystem.selectedTool.type) {
-        ToolType.hoe => 'Till Soil',
-        ToolType.seeds => 'Plant Seeds',
-        ToolType.wateringCan => 'Water Crop',
-        ToolType.harvest || ToolType.none => 'Harvest Crop',
-      };
+      final plot = farmingSystem.nearestPlot(pos);
+      final tool = farmingSystem.selectedTool.type;
+      var enabled = true;
+      String? disabledReason;
+      String toolLabel;
+      switch (tool) {
+        case ToolType.hoe:
+          toolLabel = 'Till Soil';
+          if (plot != null && (plot.isTilled || plot.isPlanted)) {
+            enabled = false;
+            disabledReason = 'Already tilled. Select Seeds!';
+          }
+        case ToolType.seeds:
+          toolLabel = 'Plant Seeds';
+          final seedId = farmingSystem.selectedTool.seedItemId;
+          if (plot != null && !plot.isTilled) {
+            enabled = false;
+            disabledReason = 'Till soil with Hoe first.';
+          } else if (plot != null && plot.isPlanted) {
+            enabled = false;
+            disabledReason = 'Plot already planted.';
+          } else if (seedId == null || !_inventory.has(seedId, 1)) {
+            enabled = false;
+            disabledReason = 'No selected seeds in Bag.';
+          }
+        case ToolType.wateringCan:
+          toolLabel = 'Water Crop';
+          if (plot != null && !plot.isPlanted) {
+            enabled = false;
+            disabledReason = 'Plant seeds first.';
+          } else if (plot != null && plot.isWatered) {
+            enabled = false;
+            disabledReason = 'Crop already watered!';
+          }
+        case ToolType.harvest:
+        case ToolType.none:
+          toolLabel = 'Harvest Crop';
+          if (plot != null && !plot.isReady) {
+            enabled = false;
+            disabledReason = 'Crop is still growing.';
+          }
+      }
       return InteractionPrompt(
         label: toolLabel,
         kind: InteractionKind.farmPlot,
+        enabled: enabled,
+        disabledReason: disabledReason,
       );
     }
 
@@ -910,48 +1222,97 @@ class GameWorld extends World {
       final giver = data.questGiverId != null
           ? _npcFeature.componentFor(data.questGiverId!)
           : null;
+      final tPos = giver?.position;
       return ActiveObjectiveHint(
         label: 'Quest: ${data.title}',
-        targetPosition: giver?.position,
+        instruction: data.description,
+        rewardText: _formatRewardText(data.reward),
+        targetPosition: tPos,
+        isOffScreen: _isTargetOffScreen(tPos),
       );
     }
 
     Vector2? targetPos;
+    String instruction;
     switch (obj.type) {
       case ObjectiveType.harvestCrop:
+        targetPos = Vector2(180, 560);
+        instruction = 'Use Harvest tool on a ripe farm crop.';
       case ObjectiveType.waterCrop:
         targetPos = Vector2(180, 560);
+        instruction = 'Select Water & tap Interact on planted crops.';
       case ObjectiveType.catchFish:
         targetPos = Vector2(540, 448);
+        instruction = 'Stand by the Pond & tap Interact to fish.';
       case ObjectiveType.talkToNpc:
+        targetPos = _npcFeature.componentFor(obj.targetId)?.position;
+        final npcName = _npcFeature.npcData(obj.targetId)?.name ?? 'neighbor';
+        instruction = 'Follow arrow to $npcName & say hello.';
       case ObjectiveType.giveGift:
         targetPos = _npcFeature.componentFor(obj.targetId)?.position;
+        final npcName = _npcFeature.npcData(obj.targetId)?.name ?? 'neighbor';
+        instruction = 'Bring a gift to $npcName.';
       case ObjectiveType.feedAnimal:
+        targetPos = Vector2(436, 466);
+        instruction = 'Open enclosure gate, approach animal & place feed.';
       case ObjectiveType.collectProduct:
-        targetPos = Vector2(366, 458);
+        targetPos = Vector2(436, 466);
+        instruction = 'Collect ready eggs, milk, or wool from animals.';
       case ObjectiveType.sellItem:
         targetPos = Vector2(1181, 224);
+        instruction = 'Follow arrow east to the Market Stall & sell.';
       case ObjectiveType.buyItem:
         targetPos = Vector2(1030, 224);
+        instruction = 'Visit the Supermarket east of town & shop.';
       case ObjectiveType.enterBuilding:
         targetPos = _buildingInteriors
             .byId(obj.targetId)
             ?.exteriorReturnPosition;
+        final bTitle =
+            _buildingInteriors.byId(obj.targetId)?.title ?? 'building';
+        instruction = 'Walk to $bTitle door & tap Enter.';
       case ObjectiveType.hireWorker:
         targetPos = Vector2(1020, 412);
+        instruction = 'Enter the Hiring Office & hire a helper.';
       case ObjectiveType.sleepDay:
         targetPos = Vector2(255, 268);
+        instruction = 'Rest in your Farmhouse bed.';
       case ObjectiveType.craftItem:
-      case ObjectiveType.cookItem:
-      case ObjectiveType.eatFood:
-      case ObjectiveType.earnCoins:
         targetPos = null;
+        instruction = 'Open Craft from the menu to craft items.';
+      case ObjectiveType.cookItem:
+        targetPos = null;
+        instruction = 'Use your Kitchen Stove or Cook menu.';
+      case ObjectiveType.eatFood:
+        targetPos = null;
+        instruction = 'Open Bag & eat food to restore energy.';
+      case ObjectiveType.earnCoins:
+        targetPos = Vector2(1181, 224);
+        instruction = 'Sell farm goods at the Market Stall.';
     }
 
     return ActiveObjectiveHint(
       label: '${data.title} ($progress/${obj.targetQuantity})',
+      instruction: instruction,
+      rewardText: _formatRewardText(data.reward),
       targetPosition: targetPos,
+      isOffScreen: _isTargetOffScreen(targetPos),
     );
+  }
+
+  bool _isTargetOffScreen(Vector2? targetPos) {
+    if (targetPos == null || isInsideBuilding) return false;
+    final view = _cameraController.visibleWorldRect(
+      _playerFeature.movementController.position,
+    );
+    return !view.inflate(-10).contains(ui.Offset(targetPos.x, targetPos.y));
+  }
+
+  String _formatRewardText(QuestReward reward) {
+    final parts = <String>[];
+    if (reward.coins > 0) parts.add('${reward.coins}c');
+    if (reward.items.isNotEmpty) parts.add('+${reward.items.length} supplies');
+    return parts.isEmpty ? '' : 'Reward: ${parts.join(' ')}';
   }
 
   void _giveStartingItems() {
@@ -964,6 +1325,10 @@ class GameWorld extends World {
     _inventory.add('material_wood', 20);
     _inventory.add('material_stone', 10);
     _inventory.add('material_fiber', 15);
+    _inventory.add('feed_poultry', 3);
+    _inventory.add('feed_hay', 2);
+    _inventory.add('feed_cattle', 2);
+    _inventory.add('sapling_apple', 1);
   }
 
   void _applyServiceAppearance() {
@@ -1016,6 +1381,9 @@ class GameWorld extends World {
     }
     if (save.farmPlots.isNotEmpty) {
       _farmPlotGrid.fromJson(save.farmPlots);
+    }
+    if (save.orchardTrees.isNotEmpty) {
+      _orchardManager.fromJson(save.orchardTrees);
     }
     if (save.npcFriendships.isNotEmpty) {
       _npcFeature.friendshipsFromJson(save.npcFriendships);
@@ -1100,6 +1468,7 @@ class GameWorld extends World {
       tutorialCompleted: _tutorialCompleted,
       workers: _workersFeature.toJson(),
       farmPlots: _farmPlotGrid.toJson(),
+      orchardTrees: _orchardManager.toJson(),
       npcFriendships: _npcFeature.friendshipsToJson(),
       animalStates: _animalsFeature.animalStatesToJson(),
       questStates: questFeature.questStatesToJson(),
@@ -1142,6 +1511,11 @@ class GameWorld extends World {
     }
 
     farmingSystem.advanceGrowth(
+      dt,
+      seasonMultiplier: _seasonFeature.cropGrowthMultiplier,
+      autoWater: _weatherFeature.watersCrops,
+    );
+    _orchardManager.advanceAllGrowth(
       dt,
       seasonMultiplier: _seasonFeature.cropGrowthMultiplier,
       autoWater: _weatherFeature.watersCrops,

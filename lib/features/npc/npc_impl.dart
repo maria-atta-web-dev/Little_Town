@@ -114,6 +114,7 @@ class NpcFeatureImpl implements NpcFeature {
     final spawnPos = activeEntry?.location ?? data.homeLocation;
     final comp = NPCComponent(npcData: data)
       ..position.setValues(spawnPos.x, spawnPos.y)
+      ..setCurrentActivity(activeEntry?.action ?? 'idle')
       ..setNavigationConstraints(
         solids: _navigationSolids,
         worldBounds: _worldBounds,
@@ -145,6 +146,7 @@ class NpcFeatureImpl implements NpcFeature {
       final scheduleKey = '${entry.startSecond}_${entry.action}';
       final changed = _lastScheduleAction[comp.id] != scheduleKey;
       _lastScheduleAction[comp.id] = scheduleKey;
+      comp.setCurrentActivity(entry.action);
 
       if (entry.action == 'sleeping') {
         if ((comp.position - entry.location).length > 8.0) {

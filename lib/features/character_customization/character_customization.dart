@@ -22,8 +22,11 @@ abstract class CharacterCustomizationFeature {
   /// Randomizes the appearance.
   void randomize();
 
-  /// Picks a cozy random farmer name.
-  String randomizeName();
+  /// Picks a random name from the active preset pool.
+  String randomizeName({BodyPreset? forPreset});
+
+  /// Returns the random name pool for [preset].
+  List<String> namePoolFor(BodyPreset preset);
 
   /// Resets to default appearance.
   void reset();

@@ -20,6 +20,7 @@ import 'package:my_little_town/features/economy/selling.dart';
 import 'package:my_little_town/features/farming/building_interior.dart';
 import 'package:my_little_town/features/farming/environment.dart';
 import 'package:my_little_town/features/farming/farming_system.dart';
+import 'package:my_little_town/features/farming/orchard.dart';
 import 'package:my_little_town/features/fishing/fishing.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/npc/npc.dart';
@@ -77,7 +78,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
       _saveGameState();
     }
   }
@@ -182,6 +184,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           });
         case InteriorStationType.bed:
           _openFarmhouseSleep();
+        case InteriorStationType.wardrobe:
+          _openCustomization();
         case InteriorStationType.stove:
           _openCooking();
         case InteriorStationType.storage:
@@ -201,6 +205,15 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           _openClinicDialog();
         case InteriorStationType.policeDesk:
           _openPoliceDialog();
+        case InteriorStationType.attendant:
+          final interior = _world.activeInterior;
+          if (interior != null && interior.attendants.isNotEmpty) {
+            final staff = interior.attendants.first;
+            _setFeedback('${staff.name}: "${staff.greeting}"');
+          }
+          if (station.message == 'hospitalBed') {
+            _openClinicDialog();
+          }
         case InteriorStationType.inspectProp:
           _setFeedback(station.message);
       }
@@ -247,6 +260,19 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final chestObj = _world.environmentManager.objectNear(worldPos, 38.0);
     if (chestObj != null && chestObj.id == 'farm_storage_chest') {
       _openStorage();
+      return;
+    }
+    if (chestObj != null && chestObj.id == 'wool_packing_station') {
+      final res = _world.packWool();
+      if (res.success) {
+        _saveGameState();
+      }
+      _setFeedback(res.message);
+      return;
+    }
+    final orchardSlot = _world.orchardManager.nearestSlot(worldPos);
+    if (orchardSlot != null) {
+      _openOrchardInteraction(orchardSlot);
       return;
     }
 
@@ -331,6 +357,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         _world.reportQuestProgress(ObjectiveType.waterCrop, 'any');
       }
       _world.notifyHud();
+      _saveGameState();
       _setFeedback(_farmingActionMessage(tool));
     } else {
       _setFeedback(_farming.messageFor(result));
@@ -590,21 +617,38 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _world.setMovementInput(const MovementInput());
     _animals.componentFor(animalId)?.triggerHappyReaction();
 
+    final compatibleIds = _animals.compatibleFeedsFor(state.type);
+    final ownedFeedIds = compatibleIds
+        .where((id) => _inventory.has(id, 1))
+        .toList();
+    final incompatibleFeedIds = _inventory.slots
+        .map((s) => s.itemId)
+        .where(
+          (id) =>
+              !compatibleIds.contains(id) &&
+              (id.startsWith('feed_') ||
+                  id.startsWith('seed_') ||
+                  id == 'carrot' ||
+                  id == 'turnip' ||
+                  id == 'food_bread'),
+        )
+        .toSet()
+        .toList();
+
     showDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => _AnimalInteractionDialog(
         animal: data,
         state: state,
-        hasFeedItem:
-            _inventory.has(data.feedItemId, 1) ||
-            (data.category == AnimalCategory.farm &&
-                _inventory.has('animal_feed', 1)),
+        itemRegistry: _world.itemRegistry,
+        ownedFeedIds: ownedFeedIds,
+        otherFoodIds: incompatibleFeedIds,
         onPet: () {
           _animals.componentFor(animalId)?.triggerHappyReaction();
           _setFeedback('${data.name} is happy to see you!');
         },
-        onFeed: () => _feedAnimal(animalId),
+        onFeedWithItem: (feedId) => _feedAnimalWithItem(animalId, feedId),
         onCollect: () => _collectProduct(animalId),
         onToggleFollow: () => _togglePetFollow(animalId),
         onClose: () {
@@ -646,29 +690,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _setFeedback(result.message);
   }
 
-  void _feedAnimal(String animalId) {
-    final state = _animals.stateFor(animalId);
-    if (state == null) return;
-    final data = _animals.dataFor(state.type);
-    if (data == null) return;
-
-    final feedId =
-        (data.category == AnimalCategory.farm &&
-            _inventory.has('animal_feed', 1))
-        ? 'animal_feed'
-        : data.feedItemId;
-    if (!_inventory.has(feedId, 1)) {
-      _setFeedback(
-        'You need Animal Feed or ${AppTheme.formatDisplayId(data.feedItemId)} to feed ${data.name}.',
-      );
-      return;
-    }
-
-    final result = _animals.feedAnimal(animalId, feedId);
+  void _feedAnimalWithItem(String animalId, String feedId) {
+    final result = _world.feedAnimalInteractive(animalId, feedId);
     if (result.success) {
-      _inventory.remove(feedId, 1);
-      _world.reportQuestProgress(ObjectiveType.feedAnimal, 'any');
-      _world.notifyHud();
       _saveGameState();
     }
     _setFeedback(result.message);
@@ -677,12 +701,87 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void _collectProduct(String animalId) {
     final result = _animals.collectProduct(animalId);
     if (result.success) {
-      _inventory.add(result.itemId, result.quantity);
+      _inventory.add(
+        result.itemId,
+        result.quantity,
+        _world.itemRegistry.itemById(result.itemId),
+      );
       _world.reportQuestProgress(ObjectiveType.collectProduct, result.itemId);
       _world.notifyHud();
       _saveGameState();
     }
     _setFeedback(result.message);
+  }
+
+  void _openOrchardInteraction(OrchardTreeComponent slot) {
+    if (!slot.isPlanted) {
+      final ownedSaplings = _world.orchardManager.registry.all
+          .where((def) => _inventory.has(def.saplingItemId, 1))
+          .toList();
+      if (ownedSaplings.isEmpty) {
+        _setFeedback('Buy fruit saplings at the Supermarket first!');
+        return;
+      }
+      if (ownedSaplings.length == 1) {
+        final res = _world.plantOrchardSapling(
+          slot,
+          ownedSaplings.first.saplingItemId,
+        );
+        if (res.success) _saveGameState();
+        _setFeedback(res.message);
+        return;
+      }
+      if (_dialogOpen) return;
+      _dialogOpen = true;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Plant Fruit Sapling'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final def in ownedSaplings)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      final res = _world.plantOrchardSapling(
+                        slot,
+                        def.saplingItemId,
+                      );
+                      if (res.success) _saveGameState();
+                      _setFeedback(res.message);
+                    },
+                    child: Text(
+                      '${def.name} (${_inventory.quantityOf(def.saplingItemId)})',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ).whenComplete(() => _dialogOpen = false);
+      return;
+    }
+
+    if (slot.isRipe) {
+      final res = _world.harvestOrchardTree(slot);
+      if (res.success) _saveGameState();
+      _setFeedback(res.message);
+      return;
+    }
+
+    final res = _world.waterOrchardTree(slot);
+    if (res.success) _saveGameState();
+    _setFeedback(res.message);
   }
 
   void _togglePetFollow(String animalId) {
@@ -1290,8 +1389,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 seasonLabel: world.seasonFeature.seasonData.name,
                 weatherLabel: world.weatherFeature.weatherData.name,
                 interactionLabel: prompt?.label,
+                interactionKind: prompt?.kind,
+                interactionEnabled: prompt?.enabled ?? true,
+                interactionDisabledReason: prompt?.disabledReason,
                 objectiveLabel: objective?.label,
+                objectiveInstruction: objective?.instruction,
+                objectiveReward: objective?.rewardText,
                 objectiveAngle: objectiveAngle,
+                isTargetOffScreen: objective?.isOffScreen ?? false,
                 interiorTitle: world.activeInteriorTitle,
                 onDirectionChanged: _onDirectionChanged,
                 onInteract: _onInteract,
@@ -1309,6 +1414,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 onCrafting: _openCrafting,
                 onCooking: _openCooking,
                 onCustomize: _openCustomization,
+                onHelp: () => _openBeginnerGuide(markCompleteOnClose: false),
                 onSave: () => _saveGameState(showFeedback: true),
               );
             },
@@ -1611,13 +1717,15 @@ class _NPCInteractionDialogState extends State<_NPCInteractionDialog> {
   }
 }
 
-class _AnimalInteractionDialog extends StatelessWidget {
+class _AnimalInteractionDialog extends StatefulWidget {
   const _AnimalInteractionDialog({
     required this.animal,
     required this.state,
-    required this.hasFeedItem,
+    required this.itemRegistry,
+    required this.ownedFeedIds,
+    required this.otherFoodIds,
     required this.onPet,
-    required this.onFeed,
+    required this.onFeedWithItem,
     required this.onCollect,
     required this.onToggleFollow,
     required this.onClose,
@@ -1625,25 +1733,57 @@ class _AnimalInteractionDialog extends StatelessWidget {
 
   final AnimalData animal;
   final AnimalState state;
-  final bool hasFeedItem;
+  final ItemRegistry itemRegistry;
+  final List<String> ownedFeedIds;
+  final List<String> otherFoodIds;
   final VoidCallback onPet;
-  final VoidCallback onFeed;
+  final ValueChanged<String> onFeedWithItem;
   final VoidCallback onCollect;
   final VoidCallback onToggleFollow;
   final VoidCallback onClose;
 
   @override
+  State<_AnimalInteractionDialog> createState() =>
+      _AnimalInteractionDialogState();
+}
+
+class _AnimalInteractionDialogState extends State<_AnimalInteractionDialog> {
+  String? _selectedFeedId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.ownedFeedIds.isNotEmpty) {
+      _selectedFeedId = widget.ownedFeedIds.first;
+    } else if (widget.otherFoodIds.isNotEmpty) {
+      _selectedFeedId = widget.otherFoodIds.first;
+    }
+  }
+
+  String _itemName(String itemId) {
+    return widget.itemRegistry.itemById(itemId)?.name ??
+        AppTheme.formatDisplayId(itemId);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final animal = widget.animal;
+    final state = widget.state;
     final isPet = animal.isPet;
     final isHungry = state.careState == AnimalCareState.hungry;
     final canCollect =
         state.productionState == AnimalProductionState.productReady;
-    final productLabel = AppTheme.formatDisplayId(animal.produceItemId);
+    final productLabel = _itemName(animal.produceItemId);
+    final preferredFeedLabel = _itemName(animal.feedItemId);
+    final allFeedChoices = [...widget.ownedFeedIds, ...widget.otherFoodIds];
+    final collectLabel = animal.type == AnimalType.sheep
+        ? 'Shear $productLabel'
+        : 'Collect $productLabel';
 
     return SafeArea(
       child: AlertDialog(
         content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320, maxHeight: 380),
+          constraints: const BoxConstraints(maxWidth: 320, maxHeight: 420),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1689,7 +1829,7 @@ class _AnimalInteractionDialog extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Mood: ${isHungry ? 'Hungry — needs ${AppTheme.formatDisplayId(animal.feedItemId)}' : 'Happy & cared for'}',
+                        'Mood: ${isHungry ? 'Hungry — prefers $preferredFeedLabel' : 'Happy & cared for'}',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: isHungry
@@ -1712,43 +1852,74 @@ class _AnimalInteractionDialog extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.favorite_outline, size: 18),
                   onPressed: () {
-                    onPet();
-                    onClose();
+                    widget.onPet();
+                    widget.onClose();
                   },
                   label: Text('Pet ${animal.name}'),
                 ),
                 const SizedBox(height: 8),
-                if (!isPet) ...[
+                if (allFeedChoices.isNotEmpty) ...[
+                  const Text(
+                    'Select food to place:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: CozyPalette.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final id in allFeedChoices)
+                        ChoiceChip(
+                          label: Text(_itemName(id)),
+                          selected: _selectedFeedId == id,
+                          onSelected: (_) =>
+                              setState(() => _selectedFeedId = id),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.grass, size: 18),
-                    onPressed: hasFeedItem
+                    onPressed: _selectedFeedId != null
                         ? () {
-                            onFeed();
-                            onClose();
+                            widget.onFeedWithItem(_selectedFeedId!);
+                            widget.onClose();
                           }
                         : null,
                     label: Text(
-                      hasFeedItem
-                          ? 'Feed (${AppTheme.formatDisplayId(animal.feedItemId)})'
-                          : 'Need ${AppTheme.formatDisplayId(animal.feedItemId)}',
+                      _selectedFeedId != null
+                          ? 'Place ${_itemName(_selectedFeedId!)}'
+                          : 'Feed ${animal.name}',
                     ),
                   ),
-                  if (canCollect) ...[
-                    const SizedBox(height: 8),
-                    ElevatedButton.icon(
-                      icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                      onPressed: () {
-                        onCollect();
-                        onClose();
-                      },
-                      label: Text('Collect $productLabel'),
-                    ),
-                  ],
-                ] else ...[
+                ] else if (!isPet) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.grass, size: 18),
+                    onPressed: null,
+                    label: Text('Need $preferredFeedLabel (Supermarket)'),
+                  ),
+                ],
+                if (!isPet && canCollect) ...[
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                    onPressed: () {
+                      widget.onCollect();
+                      widget.onClose();
+                    },
+                    label: Text(collectLabel),
+                  ),
+                ],
+                if (isPet) ...[
+                  const SizedBox(height: 8),
                   ElevatedButton.icon(
                     icon: Icon(
                       state.isFollowingPlayer
@@ -1757,8 +1928,8 @@ class _AnimalInteractionDialog extends StatelessWidget {
                       size: 18,
                     ),
                     onPressed: () {
-                      onToggleFollow();
-                      onClose();
+                      widget.onToggleFollow();
+                      widget.onClose();
                     },
                     label: Text(
                       state.isFollowingPlayer ? 'Stay Here' : 'Follow Me',
@@ -1766,7 +1937,10 @@ class _AnimalInteractionDialog extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 6),
-                TextButton(onPressed: onClose, child: const Text('Close')),
+                TextButton(
+                  onPressed: widget.onClose,
+                  child: const Text('Close'),
+                ),
               ],
             ),
           ),

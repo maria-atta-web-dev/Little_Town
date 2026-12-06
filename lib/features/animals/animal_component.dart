@@ -98,6 +98,7 @@ class AnimalComponent extends PositionComponent {
   bool _playerNearby = false;
   bool _wantsToEatAtTrough = false;
   bool _wantsToDrinkAtTrough = false;
+  ui.VoidCallback? _onArrivedAtFood;
   List<ui.Rect> _solidObstacles = const <ui.Rect>[];
 
   static final ui.Paint _paint = ui.Paint();
@@ -164,6 +165,18 @@ class AnimalComponent extends PositionComponent {
 
   void clearWanderTarget() {
     _wanderTarget = null;
+  }
+
+  /// Requests the animal to walk to a player-placed food spot and eat.
+  void walkToFoodAndEat(Vector2 foodSpot, {ui.VoidCallback? onArrived}) {
+    _wantsToEatAtTrough = true;
+    _wantsToDrinkAtTrough = false;
+    _onArrivedAtFood = onArrived;
+    final target = enclosure != null
+        ? enclosure!.clampToWalkable(foodSpot, padding: _enclosurePadding)
+        : foodSpot.clone();
+    _wanderTarget = target;
+    _behaviorState = AnimalBehaviorState.walking;
   }
 
   /// Requests the animal to walk to its enclosure's feeding station and eat.
@@ -366,6 +379,9 @@ class AnimalComponent extends PositionComponent {
           position.setValues(clamped.x, clamped.y);
           _wanderTarget = null;
           if (_wantsToEatAtTrough) {
+            final cb = _onArrivedAtFood;
+            _onArrivedAtFood = null;
+            cb?.call();
             triggerEating();
             return;
           }

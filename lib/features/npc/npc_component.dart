@@ -32,6 +32,7 @@ class NPCComponent extends PositionComponent {
   final Vector2 _detourDir = Vector2.zero();
   List<ui.Rect> _solids = const <ui.Rect>[];
   ui.Rect? _worldBounds;
+  String _currentActivity = 'idle';
 
   static final ui.Paint _fillPaint = ui.Paint();
   static final ui.Paint _outlinePaint = ui.Paint()
@@ -58,6 +59,11 @@ class NPCComponent extends PositionComponent {
   String get id => npcData.id;
   String get name => npcData.name;
   Vector2? get currentTarget => _target;
+  String get currentActivity => _currentActivity;
+
+  void setCurrentActivity(String activity) {
+    _currentActivity = activity;
+  }
 
   ui.Rect get hitbox {
     final hw = size.x / 2;
@@ -324,9 +330,18 @@ class NPCComponent extends PositionComponent {
   void render(ui.Canvas canvas) {
     super.render(canvas);
 
-    final unit = pixelSize;
+    final unit = npcData.isChild ? pixelSize * 0.78 : pixelSize;
+    final isSitting =
+        _currentActivity.contains('sitting') &&
+        _state != NPCAnimationState.walking;
+    final isWatering =
+        _currentActivity.contains('watering') &&
+        _state != NPCAnimationState.walking;
+    final playBounce = _currentActivity.contains('playing')
+        ? sin(_blinkTimer * 5.0 + id.hashCode).abs() * 1.6
+        : 0.0;
     final cx = size.x / 2;
-    final cy = size.y * 0.56;
+    final cy = size.y * (isSitting ? 0.62 : 0.56) - playBounce;
 
     canvas.drawOval(
       ui.Rect.fromCenter(
@@ -342,7 +357,7 @@ class NPCComponent extends PositionComponent {
         : 0.0;
 
     final legW = unit * 0.85;
-    final legH = unit * 1.5;
+    final legH = isSitting ? unit * 0.85 : unit * 1.5;
     final legTop = cy + unit * 1.0;
     final leftTop = legTop + walkOffset * 0.4;
     final rightTop = legTop - walkOffset * 0.4;
@@ -387,6 +402,16 @@ class NPCComponent extends PositionComponent {
           center: ui.Offset(cx, cy + unit * 0.4),
           width: unit * 1.5,
           height: unit * 1.6,
+        ),
+        _fillPaint,
+      );
+    } else if (npcData.role == NPCRole.baker) {
+      _fillPaint.color = const ui.Color(0xFFFFF3E0);
+      canvas.drawRect(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, cy + unit * 0.4),
+          width: unit * 1.6,
+          height: unit * 1.65,
         ),
         _fillPaint,
       );
@@ -463,6 +488,53 @@ class NPCComponent extends PositionComponent {
       ),
       _fillPaint,
     );
+
+    if (npcData.isFemale) {
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.left - 1.5,
+            headRect.top + unit * 0.5,
+            2.2,
+            npcData.isChild ? unit * 1.5 : unit * 2.1,
+          ),
+          const ui.Radius.circular(1.2),
+        ),
+        _fillPaint,
+      );
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.right - 0.7,
+            headRect.top + unit * 0.5,
+            2.2,
+            npcData.isChild ? unit * 1.5 : unit * 2.1,
+          ),
+          const ui.Radius.circular(1.2),
+        ),
+        _fillPaint,
+      );
+    }
+
+    if (isWatering) {
+      _fillPaint.color = const ui.Color(0xFF4FC3F7);
+      canvas.drawRect(
+        ui.Rect.fromLTWH(
+          cx + unit * 1.7,
+          cy + unit * 0.3,
+          unit * 1.1,
+          unit * 0.7,
+        ),
+        _fillPaint,
+      );
+      final dropShift = (_blinkTimer * 3.0) % 1.0 * unit;
+      _fillPaint.color = const ui.Color(0xFF81D4FA);
+      canvas.drawCircle(
+        ui.Offset(cx + unit * 2.9, cy + unit * 0.8 + dropShift),
+        1.1,
+        _fillPaint,
+      );
+    }
 
     if (npcData.role == NPCRole.farmer) {
       _fillPaint.color = const ui.Color(0xFFE6C27A);
@@ -574,6 +646,14 @@ class NPCComponent extends PositionComponent {
         return const ui.Color(0xFF3E2723);
       case 'npc_resident_luna':
         return const ui.Color(0xFF7B1FA2);
+      case 'npc_baker_nadia':
+        return const ui.Color(0xFF4A2C2A);
+      case 'npc_resident_ayesha':
+        return const ui.Color(0xFF2B1B17);
+      case 'npc_child_sara':
+        return const ui.Color(0xFF5D3A24);
+      case 'npc_child_zayd':
+        return const ui.Color(0xFF261C15);
       default:
         return const ui.Color(0xFF5D4037);
     }
@@ -591,6 +671,12 @@ class NPCComponent extends PositionComponent {
         return const ui.Color(0xFF455A64);
       case NPCRole.carpenter:
         return const ui.Color(0xFF5D4037);
+      case NPCRole.baker:
+        return const ui.Color(0xFFD97B48);
+      case NPCRole.child:
+        return npcData.isFemale
+            ? const ui.Color(0xFFEC407A)
+            : const ui.Color(0xFF42A5F5);
       case NPCRole.resident:
         return const ui.Color(0xFF7B1FA2);
     }

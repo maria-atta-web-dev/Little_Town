@@ -500,13 +500,28 @@ ItemRegistry createDefaultItemRegistry() {
   registry.register(
     Item(
       id: 'animal_product_wool',
-      name: 'Soft Wool',
-      description: 'Fluffy, clean wool sheared from a cozy sheep.',
+      name: 'Raw Wool',
+      description:
+          'Fluffy raw wool sheared from a cozy sheep. Pack it to sell high!',
       category: ItemCategory.material,
       stackLimit: 99,
       iconColor: const Color(0xFFF3EFE6),
       buyValue: 65,
       sellValue: 55,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'packaged_wool',
+      name: 'Packaged Wool',
+      description: 'Clean, neatly bundled wool ready for the town market.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFFF8E1),
+      buyValue: 95,
+      sellValue: 85,
       isSellable: true,
       isBuyable: false,
     ),
@@ -717,6 +732,90 @@ ItemRegistry createDefaultItemRegistry() {
   );
   registry.register(
     Item(
+      id: 'feed_poultry',
+      name: 'Poultry Feed',
+      description: 'Cracked corn & seed mix loved by hens and chicks.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFE6B84D),
+      buyValue: 3,
+      sellValue: 1,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'feed_cattle',
+      name: 'Cattle Feed',
+      description: 'Hearty clover hay & grain ration for dairy cows.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFF9CCC65),
+      buyValue: 5,
+      sellValue: 2,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'feed_hay',
+      name: 'Meadow Hay',
+      description: 'Sweet sun-dried hay bundle for sheep, cows, and goats.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFC5B358),
+      buyValue: 4,
+      sellValue: 2,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'feed_goat',
+      name: 'Goat Feed',
+      description: 'Mineral-rich leafy pellets crafted for goats.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFF81C784),
+      buyValue: 4,
+      sellValue: 2,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'feed_duck',
+      name: 'Duck Feed',
+      description: 'Pondside grain & greens blend for happy ducks.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFF4DB6AC),
+      buyValue: 3,
+      sellValue: 1,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'feed_rabbit',
+      name: 'Rabbit Feed',
+      description: 'Crisp carrot & herb pellets made for farm rabbits.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFF8A65),
+      buyValue: 3,
+      sellValue: 1,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
       id: 'fishing_bait',
       name: 'Fishing Bait',
       description: 'Fresh pond bait that helps attract eager fish.',
@@ -860,6 +959,113 @@ ItemRegistry createDefaultItemRegistry() {
     ),
   );
 
+  // === ORCHARD SAPLINGS & FRUITS ===
+  for (final sapling in const [
+    (
+      id: 'sapling_apple',
+      name: 'Apple Sapling',
+      desc: 'Plant in the South Orchard to grow crisp red apples.',
+      color: Color(0xFFE57373),
+      price: 25,
+    ),
+    (
+      id: 'sapling_cherry',
+      name: 'Cherry Sapling',
+      desc: 'Plant in the South Orchard for sweet ruby cherries.',
+      color: Color(0xFFF06292),
+      price: 30,
+    ),
+    (
+      id: 'sapling_orange',
+      name: 'Orange Sapling',
+      desc: 'Plant in the South Orchard for juicy sunny oranges.',
+      color: Color(0xFFFFB74D),
+      price: 32,
+    ),
+    (
+      id: 'sapling_peach',
+      name: 'Peach Sapling',
+      desc: 'Plant in the South Orchard for soft fragrant peaches.',
+      color: Color(0xFFFFAB91),
+      price: 35,
+    ),
+    (
+      id: 'sapling_mango',
+      name: 'Mango Sapling',
+      desc: 'Plant in the South Orchard for golden sweet mangoes.',
+      color: Color(0xFFFFCA28),
+      price: 40,
+    ),
+  ]) {
+    registry.register(
+      Item(
+        id: sapling.id,
+        name: sapling.name,
+        description: sapling.desc,
+        category: ItemCategory.special,
+        stackLimit: 20,
+        iconColor: sapling.color,
+        buyValue: sapling.price,
+        sellValue: sapling.price ~/ 2,
+        isSellable: true,
+        isBuyable: true,
+      ),
+    );
+  }
+
+  for (final fruit in const [
+    (
+      id: 'fruit_cherry',
+      name: 'Fresh Cherries',
+      desc: 'Sweet ruby cherries harvested from your orchard (+16 Energy).',
+      color: Color(0xFFC2185B),
+      sell: 22,
+    ),
+    (
+      id: 'fruit_orange',
+      name: 'Sunny Orange',
+      desc: 'Juicy citrus orange grown on your farm (+16 Energy).',
+      color: Color(0xFFFB8C00),
+      sell: 24,
+    ),
+    (
+      id: 'fruit_peach',
+      name: 'Sweet Peach',
+      desc: 'Velvety sweet peach from your orchard (+18 Energy).',
+      color: Color(0xFFFF8A65),
+      sell: 26,
+    ),
+    (
+      id: 'fruit_mango',
+      name: 'Golden Mango',
+      desc: 'Rich tropical mango grown in your orchard (+20 Energy).',
+      color: Color(0xFFFFB300),
+      sell: 30,
+    ),
+    (
+      id: 'fruit_salad',
+      name: 'Orchard Fruit Salad',
+      desc: 'Refreshing bowl of fresh orchard fruits (+42 Energy).',
+      color: Color(0xFFEC407A),
+      sell: 38,
+    ),
+  ]) {
+    registry.register(
+      Item(
+        id: fruit.id,
+        name: fruit.name,
+        description: fruit.desc,
+        category: ItemCategory.food,
+        stackLimit: 99,
+        iconColor: fruit.color,
+        buyValue: fruit.sell + 10,
+        sellValue: fruit.sell,
+        isSellable: true,
+        isBuyable: false,
+      ),
+    );
+  }
+
   return registry;
 }
 
@@ -868,6 +1074,11 @@ int energyRestoreForItem(String itemId) {
   return switch (itemId) {
     'food_bread' => 25,
     'food_apple' => 15,
+    'fruit_cherry' => 16,
+    'fruit_orange' => 16,
+    'fruit_peach' => 18,
+    'fruit_mango' => 20,
+    'fruit_salad' => 42,
     'animal_product_milk' => 20,
     'animal_product_goat_milk' => 22,
     'vegetable_soup' => 30,

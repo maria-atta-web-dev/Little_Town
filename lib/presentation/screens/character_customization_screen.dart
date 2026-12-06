@@ -42,12 +42,10 @@ class _CharacterCustomizationScreenState
   }
 
   void _onNameChanged() {
-    final text = _nameController.text.trim();
+    final text = _nameController.text;
     setState(() {
       _customization.setAppearance(
-        _customization.appearance.copyWith(
-          name: text.isNotEmpty ? text : 'Farmer',
-        ),
+        _customization.appearance.copyWith(name: text),
       );
     });
   }
@@ -59,6 +57,15 @@ class _CharacterCustomizationScreenState
   }
 
   Future<void> _confirm(BuildContext context) async {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) {
+      final fallback = _customization.randomizeName();
+      _nameController.text = fallback;
+    } else {
+      _customization.setAppearance(
+        _customization.appearance.copyWith(name: trimmed),
+      );
+    }
     await _customization.save();
     if (!context.mounted) return;
     if (widget.startGameOnSave) {
@@ -85,6 +92,8 @@ class _CharacterCustomizationScreenState
             onPressed: () {
               setState(() {
                 _customization.randomize();
+                final nextName = _customization.randomizeName();
+                _nameController.text = nextName;
               });
             },
           ),
@@ -154,7 +163,7 @@ class _CharacterCustomizationScreenState
                       ),
                       _buildSection(
                         context,
-                        title: 'Body Preset',
+                        title: 'Character Style (Male / Female)',
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -668,8 +677,21 @@ class _CharacterPainter extends CustomPainter {
     }
 
     eyePaint.color = _eyeColor(appearance.eyeColor);
-    canvas.drawCircle(Offset(cx - 7, headCy + 1), 2.5, eyePaint);
-    canvas.drawCircle(Offset(cx + 7, headCy + 1), 2.5, eyePaint);
+    canvas.drawCircle(Offset(cx - 7, headCy + 1), 2.8, eyePaint);
+    canvas.drawCircle(Offset(cx + 7, headCy + 1), 2.8, eyePaint);
+    eyePaint.color = Colors.white;
+    canvas.drawCircle(Offset(cx - 8, headCy), 1.0, eyePaint);
+    canvas.drawCircle(Offset(cx + 6, headCy), 1.0, eyePaint);
+    canvas.drawCircle(
+      Offset(cx - 12, headCy + 5),
+      2.6,
+      Paint()..color = const Color(0x44E57373),
+    );
+    canvas.drawCircle(
+      Offset(cx + 12, headCy + 5),
+      2.6,
+      Paint()..color = const Color(0x44E57373),
+    );
 
     facePaint
       ..color = const Color(0xFF3E2723)

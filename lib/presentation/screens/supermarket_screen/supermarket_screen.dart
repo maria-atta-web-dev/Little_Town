@@ -50,6 +50,12 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
   static const Map<SupermarketAisle, List<String>> _aisleItems = {
     SupermarketAisle.feedAndSupplies: [
       'animal_feed',
+      'feed_poultry',
+      'feed_cattle',
+      'feed_hay',
+      'feed_goat',
+      'feed_duck',
+      'feed_rabbit',
       'fishing_bait',
       'fishing_lure',
       'household_soap',
@@ -61,6 +67,11 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
       'seed_tomato',
       'seed_potato',
       'seed_strawberry',
+      'sapling_apple',
+      'sapling_cherry',
+      'sapling_orange',
+      'sapling_peach',
+      'sapling_mango',
     ],
     SupermarketAisle.ingredients: [
       'wheat',
@@ -203,7 +214,7 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
                 ),
                 children: [
                   _aisleChip(SupermarketAisle.feedAndSupplies, 'Feed & Gear'),
-                  _aisleChip(SupermarketAisle.seeds, 'Seeds'),
+                  _aisleChip(SupermarketAisle.seeds, 'Seeds & Trees'),
                   _aisleChip(SupermarketAisle.ingredients, 'Kitchen'),
                   _aisleChip(SupermarketAisle.toolsAndLand, 'Upgrades'),
                 ],

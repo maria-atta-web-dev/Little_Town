@@ -258,9 +258,9 @@ class CustomizationPresets {
   static String bodyPresetLabel(BodyPreset preset) {
     switch (preset) {
       case BodyPreset.masculine:
-        return 'Masculine';
+        return 'Male';
       case BodyPreset.feminine:
-        return 'Feminine';
+        return 'Female';
       case BodyPreset.neutral:
         return 'Neutral';
     }

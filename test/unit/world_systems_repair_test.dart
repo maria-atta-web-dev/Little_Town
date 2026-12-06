@@ -99,10 +99,12 @@ void main() {
         expect(animals.collectProduct('animal_chicken_1').success, isFalse);
 
         // Feed chicken, advance production interval, collect Fresh Egg once.
-        final feedRes = animals.feedAnimal(
+        final rejectRes = animals.feedAnimal(
           'animal_chicken_1',
-          'material_fiber',
+          'material_wood',
         );
+        expect(rejectRes.success, isFalse);
+        final feedRes = animals.feedAnimal('animal_chicken_1', 'feed_poultry');
         expect(feedRes.success, isTrue);
 
         final chickenData = animals.dataFor(AnimalType.chicken)!;
@@ -151,7 +153,7 @@ void main() {
 
         final res = world.animalsFeature.feedEnclosure(
           'enclosure_chicken',
-          'material_fiber',
+          'feed_poultry',
         );
         expect(res.success, isTrue);
         expect(

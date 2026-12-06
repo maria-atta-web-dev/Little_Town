@@ -163,7 +163,9 @@ class PlayerComponent extends PositionComponent {
 
     final headRRect = ui.RRect.fromRectAndRadius(
       headRect,
-      const ui.Radius.circular(3.0),
+      ui.Radius.circular(
+        characterAppearance?.faceShape == FaceShape.square ? 2.0 : 3.6,
+      ),
     );
     _fillPaint.color = _skinColor;
     canvas.drawRRect(headRRect, _fillPaint);
@@ -177,7 +179,7 @@ class PlayerComponent extends PositionComponent {
           headRect.left - 1,
           headRect.top - 2,
           headW + 2,
-          unit * 1.1,
+          hairStyle == HairStyle.pixie ? unit * 0.85 : unit * 1.1,
         ),
         const ui.Radius.circular(2.5),
       ),
@@ -186,49 +188,124 @@ class PlayerComponent extends PositionComponent {
 
     if (hairStyle == HairStyle.long || hairStyle == HairStyle.medium) {
       final sideHeight = hairStyle == HairStyle.long
-          ? headH * 1.1
-          : headH * 0.7;
-      canvas.drawRect(
-        ui.Rect.fromLTWH(
-          headRect.left - 1.5,
-          headRect.top + 2,
-          2.5,
-          sideHeight,
+          ? headH * 1.18
+          : headH * 0.72;
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.left - 1.8,
+            headRect.top + 1.5,
+            2.6,
+            sideHeight,
+          ),
+          const ui.Radius.circular(1.2),
         ),
         _fillPaint,
       );
-      canvas.drawRect(
-        ui.Rect.fromLTWH(headRect.right - 1, headRect.top + 2, 2.5, sideHeight),
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.right - 0.8,
+            headRect.top + 1.5,
+            2.6,
+            sideHeight,
+          ),
+          const ui.Radius.circular(1.2),
+        ),
         _fillPaint,
       );
-    } else if (hairStyle == HairStyle.bun || hairStyle == HairStyle.ponytail) {
+    } else if (hairStyle == HairStyle.bun) {
       canvas.drawCircle(
-        ui.Offset(cx, headRect.top - 2),
-        unit * 0.75,
+        ui.Offset(cx, headRect.top - 2.2),
+        unit * 0.78,
+        _fillPaint,
+      );
+    } else if (hairStyle == HairStyle.ponytail) {
+      canvas.drawCircle(
+        ui.Offset(
+          cx + (_direction == PlayerDirection.right ? -unit * 0.6 : unit * 0.6),
+          headRect.top - 0.5,
+        ),
+        unit * 0.65,
+        _fillPaint,
+      );
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            headRect.right - 1.0,
+            headRect.top + 2.0,
+            2.5,
+            headH * 0.9,
+          ),
+          const ui.Radius.circular(1.2),
+        ),
         _fillPaint,
       );
     }
 
     if (_direction != PlayerDirection.up) {
-      _fillPaint.color = _eyeColor;
-      final eyeY = headCy + unit * 0.1;
+      final eyeY = headCy + unit * 0.08;
       if (_direction == PlayerDirection.down) {
-        canvas.drawCircle(ui.Offset(cx - unit * 0.55, eyeY), 1.35, _fillPaint);
-        canvas.drawCircle(ui.Offset(cx + unit * 0.55, eyeY), 1.35, _fillPaint);
+        _fillPaint.color = _eyeColor;
+        canvas.drawCircle(ui.Offset(cx - unit * 0.55, eyeY), 1.45, _fillPaint);
+        canvas.drawCircle(ui.Offset(cx + unit * 0.55, eyeY), 1.45, _fillPaint);
+        _fillPaint.color = const ui.Color(0xFFFFFFFF);
         canvas.drawCircle(
-          ui.Offset(cx - unit * 0.85, eyeY + 1.8),
+          ui.Offset(cx - unit * 0.55 - 0.35, eyeY - 0.35),
+          0.45,
+          _fillPaint,
+        );
+        canvas.drawCircle(
+          ui.Offset(cx + unit * 0.55 - 0.35, eyeY - 0.35),
+          0.45,
+          _fillPaint,
+        );
+        _fillPaint.color = _hairColor;
+        canvas.drawRect(
+          ui.Rect.fromLTWH(cx - unit * 0.85, eyeY - 2.3, 2.2, 0.8),
+          _fillPaint,
+        );
+        canvas.drawRect(
+          ui.Rect.fromLTWH(cx + unit * 0.25, eyeY - 2.3, 2.2, 0.8),
+          _fillPaint,
+        );
+        canvas.drawCircle(
+          ui.Offset(cx - unit * 0.88, eyeY + 1.8),
           1.1,
           _blushPaint,
         );
         canvas.drawCircle(
-          ui.Offset(cx + unit * 0.85, eyeY + 1.8),
+          ui.Offset(cx + unit * 0.88, eyeY + 1.8),
           1.1,
           _blushPaint,
         );
+        _charOutlinePaint.strokeWidth = 0.85;
+        canvas.drawArc(
+          ui.Rect.fromLTWH(cx - 1.6, eyeY + 1.4, 3.2, 1.8),
+          0.15,
+          2.84,
+          false,
+          _charOutlinePaint,
+        );
+        _charOutlinePaint.strokeWidth = 1.0;
       } else if (_direction == PlayerDirection.left) {
-        canvas.drawCircle(ui.Offset(cx - unit * 0.6, eyeY), 1.35, _fillPaint);
+        _fillPaint.color = _eyeColor;
+        canvas.drawCircle(ui.Offset(cx - unit * 0.6, eyeY), 1.4, _fillPaint);
+        _fillPaint.color = const ui.Color(0xFFFFFFFF);
+        canvas.drawCircle(
+          ui.Offset(cx - unit * 0.6 - 0.3, eyeY - 0.3),
+          0.45,
+          _fillPaint,
+        );
       } else {
-        canvas.drawCircle(ui.Offset(cx + unit * 0.6, eyeY), 1.35, _fillPaint);
+        _fillPaint.color = _eyeColor;
+        canvas.drawCircle(ui.Offset(cx + unit * 0.6, eyeY), 1.4, _fillPaint);
+        _fillPaint.color = const ui.Color(0xFFFFFFFF);
+        canvas.drawCircle(
+          ui.Offset(cx + unit * 0.6 - 0.3, eyeY - 0.3),
+          0.45,
+          _fillPaint,
+        );
       }
     }
 
@@ -303,6 +380,18 @@ class PlayerComponent extends PositionComponent {
         ),
         _fillPaint,
       );
+    } else if (characterAppearance?.outfit == Outfit.dress) {
+      _fillPaint.color = _outfitColor;
+      final skirtRRect = ui.RRect.fromRectAndRadius(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, cy + unit * 1.15),
+          width: torsoW * 1.28,
+          height: unit * 1.05,
+        ),
+        const ui.Radius.circular(2.2),
+      );
+      canvas.drawRRect(skirtRRect, _fillPaint);
+      canvas.drawRRect(skirtRRect, _charOutlinePaint);
     }
 
     if (characterAppearance?.accessory == Accessory.scarf) {

@@ -1429,6 +1429,82 @@ class CommunityGardenComponent extends WorldObject {
   }
 }
 
+/// Safe fenced neighborhood playground park for child NPCs.
+class PlaygroundComponent extends WorldObject {
+  PlaygroundComponent({required super.hitbox})
+    : super(
+        id: 'neighborhood_playground',
+        isSolid: false,
+        interactionLabel: 'Neighborhood Playground',
+        priority: -18,
+      );
+
+  static final ui.Paint _turfPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9CCC65);
+  static final ui.Paint _sandPaint = ui.Paint()
+    ..color = const ui.Color(0xFFF3D59B);
+  static final ui.Paint _fencePaint = ui.Paint()
+    ..color = const ui.Color(0xFF8D6E63);
+  static final ui.Paint _slidePaint = ui.Paint()
+    ..color = const ui.Color(0xFFE57373);
+  static final ui.Paint _trimPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4FC3F7);
+  static final ui.Paint _ballPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFCA28);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF3E2723)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.6;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    final rect = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(0, 0, w, h),
+      const ui.Radius.circular(8),
+    );
+    canvas.drawRRect(rect, _turfPaint);
+    canvas.drawRRect(rect, _outlinePaint);
+
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(w * 0.54, h * 0.48, w * 0.34, h * 0.34),
+        const ui.Radius.circular(5),
+      ),
+      _sandPaint,
+    );
+
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(w * 0.14, h * 0.18, w * 0.24, 14),
+        const ui.Radius.circular(3),
+      ),
+      _slidePaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(w * 0.14, h * 0.12, 8, 18), _trimPaint);
+
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(w * 0.60, h * 0.16, 26, 9),
+        const ui.Radius.circular(2),
+      ),
+      _fencePaint,
+    );
+
+    canvas.drawCircle(ui.Offset(w * 0.70, h * 0.65), 4.2, _ballPaint);
+    canvas.drawCircle(ui.Offset(w * 0.70, h * 0.65), 4.2, _outlinePaint);
+
+    for (double x = 8; x < w - 6; x += 14) {
+      canvas.drawRect(ui.Rect.fromLTWH(x, 0, 4, 6), _fencePaint);
+      if (x < w * 0.32 || x > w * 0.62) {
+        canvas.drawRect(ui.Rect.fromLTWH(x, h - 6, 4, 6), _fencePaint);
+      }
+    }
+  }
+}
+
 /// Renders a colorful open-air Market Stall for selling farm goods.
 class MarketStallComponent extends WorldObject {
   MarketStallComponent({required super.hitbox})
@@ -1734,6 +1810,72 @@ class StorageChestComponent extends WorldObject {
   }
 }
 
+/// Wool Packing Station placed outside the barn/sheep meadow for turning
+/// raw sheared wool into Packaged Wool.
+class WoolPackingStationComponent extends WorldObject {
+  WoolPackingStationComponent({required super.hitbox})
+    : super(
+        id: 'wool_packing_station',
+        isSolid: true,
+        interactionLabel: 'Wool Packing Table',
+      );
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x2E000000);
+  static final ui.Paint _tablePaint = ui.Paint()
+    ..color = const ui.Color(0xFF8D6E63);
+  static final ui.Paint _topPaint = ui.Paint()
+    ..color = const ui.Color(0xFFBC8F66);
+  static final ui.Paint _woolPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFF8E1);
+  static final ui.Paint _ribbonPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4F7A54);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    canvas.drawOval(
+      ui.Rect.fromLTWH(1, h * 0.78, w - 2, h * 0.28),
+      _shadowPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(3, h * 0.45, 4, h * 0.48), _tablePaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w - 7, h * 0.45, 4, h * 0.48),
+      _tablePaint,
+    );
+    final top = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(1, h * 0.18, w - 2, h * 0.42),
+      const ui.Radius.circular(2.5),
+    );
+    canvas.drawRRect(top, _topPaint);
+    canvas.drawRRect(top, _outlinePaint);
+    final bundle = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromCenter(
+        center: ui.Offset(w * 0.5, h * 0.25),
+        width: 12,
+        height: 8,
+      ),
+      const ui.Radius.circular(3),
+    );
+    canvas.drawRRect(bundle, _woolPaint);
+    canvas.drawRect(
+      ui.Rect.fromCenter(
+        center: ui.Offset(w * 0.5, h * 0.25),
+        width: 3,
+        height: 8,
+      ),
+      _ribbonPaint,
+    );
+    canvas.drawRRect(bundle, _outlinePaint);
+  }
+}
+
 /// Manages all environment objects in the game world.
 class EnvironmentManager extends Component {
   EnvironmentManager({this.isNightProvider});
@@ -1749,6 +1891,13 @@ class EnvironmentManager extends Component {
   static const ui.Rect farmPlotFenceRect = ui.Rect.fromLTWH(44, 466, 282, 194);
   static const ui.Rect pondRect = ui.Rect.fromLTWH(542, 412, 120, 72);
   static const ui.Rect bridgeRect = ui.Rect.fromLTWH(584, 412, 36, 72);
+  static const ui.Rect playgroundRect = ui.Rect.fromLTWH(805, 405, 118, 86);
+  static const ui.Rect playgroundSafeAreaRect = ui.Rect.fromLTWH(
+    816,
+    418,
+    96,
+    60,
+  );
 
   FarmhouseComponent? _farmhouseComponent;
 
@@ -1803,6 +1952,7 @@ class EnvironmentManager extends Component {
     _addFarmFenceBorder();
     _addFarmhouse();
     _addStorageChest();
+    _addWoolPackingStation();
     _addBarn();
     _addTrees();
     _addBushes();
@@ -1822,6 +1972,7 @@ class EnvironmentManager extends Component {
     _addNoticeBoard();
     _addParkBench();
     _addCommunityGarden();
+    _addPlayground();
     _addTownTrees();
     _addStreetLamps();
   }
@@ -1915,6 +2066,14 @@ class EnvironmentManager extends Component {
   void _addStorageChest() {
     addObject(
       StorageChestComponent(hitbox: const ui.Rect.fromLTWH(144, 220, 26, 22)),
+    );
+  }
+
+  void _addWoolPackingStation() {
+    addObject(
+      WoolPackingStationComponent(
+        hitbox: const ui.Rect.fromLTWH(504, 322, 36, 22),
+      ),
     );
   }
 
@@ -2069,6 +2228,10 @@ class EnvironmentManager extends Component {
         hitbox: const ui.Rect.fromLTWH(685, 360, 105, 85),
       ),
     );
+  }
+
+  void _addPlayground() {
+    addObject(PlaygroundComponent(hitbox: playgroundRect));
   }
 
   void _addWater() {

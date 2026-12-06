@@ -423,6 +423,68 @@ class FeedingStationComponent extends PositionComponent {
   }
 }
 
+/// Visible feed pile placed inside an enclosure when the player feeds an animal.
+class PlacedFeedComponent extends PositionComponent {
+  PlacedFeedComponent({
+    required vector_math.Vector2 worldPosition,
+    required this.feedItemId,
+  }) : super(
+         position: worldPosition,
+         size: vector_math.Vector2(14, 10),
+         anchor: Anchor.center,
+         priority: worldPosition.y.toInt() - 1,
+       );
+
+  final String feedItemId;
+  double _lifeRemaining = 10.0;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x28000000);
+  static final ui.Paint _pilePaint = ui.Paint();
+  static final ui.Paint _speckPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFF8E1);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 0.8;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _lifeRemaining -= dt;
+    if (_lifeRemaining <= 0) {
+      removeFromParent();
+    }
+  }
+
+  @override
+  void render(ui.Canvas canvas) {
+    final w = size.x;
+    final h = size.y;
+    canvas.drawOval(ui.Rect.fromLTWH(0.5, 2, w - 1, h - 2), _shadowPaint);
+    final isVeggie =
+        feedItemId == 'feed_rabbit' ||
+        feedItemId == 'carrot' ||
+        feedItemId == 'turnip' ||
+        feedItemId == 'tomato';
+    final isHay =
+        feedItemId == 'feed_hay' ||
+        feedItemId == 'feed_cattle' ||
+        feedItemId == 'material_fiber';
+    _pilePaint.color = isVeggie
+        ? const ui.Color(0xFFFF8A65)
+        : (isHay ? const ui.Color(0xFF9CCC65) : const ui.Color(0xFFE6BE53));
+    final pile = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(1, 1.5, w - 2, h - 3),
+      const ui.Radius.circular(4),
+    );
+    canvas.drawRRect(pile, _pilePaint);
+    canvas.drawRRect(pile, _outlinePaint);
+    canvas.drawCircle(ui.Offset(w * 0.36, h * 0.44), 1.1, _speckPaint);
+    canvas.drawCircle(ui.Offset(w * 0.64, h * 0.52), 1.1, _speckPaint);
+  }
+}
+
 /// Interactive hinged gate for an [AnimalEnclosure].
 class EnclosureGateComponent extends PositionComponent {
   EnclosureGateComponent({required this.enclosure})

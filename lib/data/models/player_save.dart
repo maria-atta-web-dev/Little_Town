@@ -28,6 +28,7 @@ class PlayerSave {
     this.tutorialCompleted = false,
     this.workers = const <Map<String, dynamic>>[],
     this.farmPlots = const <Map<String, dynamic>>[],
+    this.orchardTrees = const <Map<String, dynamic>>[],
     this.npcFriendships = const <Map<String, dynamic>>[],
     this.animalStates = const <Map<String, dynamic>>[],
     this.questStates = const <Map<String, dynamic>>[],
@@ -62,6 +63,7 @@ class PlayerSave {
   final bool tutorialCompleted;
   final List<Map<String, dynamic>> workers;
   final List<Map<String, dynamic>> farmPlots;
+  final List<Map<String, dynamic>> orchardTrees;
   final List<Map<String, dynamic>> npcFriendships;
   final List<Map<String, dynamic>> animalStates;
   final List<Map<String, dynamic>> questStates;
@@ -119,6 +121,7 @@ class PlayerSave {
       tutorialCompleted: json['tutorialCompleted'] as bool? ?? false,
       workers: _readPlotList(json, 'workers'),
       farmPlots: _readPlotList(json, 'farmPlots'),
+      orchardTrees: _readPlotList(json, 'orchardTrees'),
       npcFriendships: _readPlotList(json, 'npcFriendships'),
       animalStates: _readPlotList(json, 'animalStates'),
       questStates: _readPlotList(json, 'questStates'),
@@ -154,6 +157,7 @@ class PlayerSave {
       'tutorialCompleted': tutorialCompleted,
       'workers': workers,
       'farmPlots': farmPlots,
+      'orchardTrees': orchardTrees,
       'npcFriendships': npcFriendships,
       'animalStates': animalStates,
       'questStates': questStates,
@@ -189,6 +193,7 @@ class PlayerSave {
     bool? tutorialCompleted,
     List<Map<String, dynamic>>? workers,
     List<Map<String, dynamic>>? farmPlots,
+    List<Map<String, dynamic>>? orchardTrees,
     List<Map<String, dynamic>>? npcFriendships,
     List<Map<String, dynamic>>? animalStates,
     List<Map<String, dynamic>>? questStates,
@@ -220,6 +225,7 @@ class PlayerSave {
       tutorialCompleted: tutorialCompleted ?? this.tutorialCompleted,
       workers: workers ?? this.workers,
       farmPlots: farmPlots ?? this.farmPlots,
+      orchardTrees: orchardTrees ?? this.orchardTrees,
       npcFriendships: npcFriendships ?? this.npcFriendships,
       animalStates: animalStates ?? this.animalStates,
       questStates: questStates ?? this.questStates,

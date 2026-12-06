@@ -11,7 +11,9 @@ class CharacterCustomizationFeatureImpl
     implements SynchronizedCharacterCustomizationFeature {
   CharacterCustomizationFeatureImpl();
 
-  CharacterAppearance _appearance = CharacterAppearance.defaultFor('Farmer');
+  CharacterAppearance _appearance = CharacterAppearance.defaultFor(
+    allRandomNames[Random().nextInt(allRandomNames.length)],
+  );
   bool _loaded = false;
   bool _hasCustomized = false;
   final Random _random = Random();
@@ -19,6 +21,30 @@ class CharacterCustomizationFeatureImpl
   static const String _boxName = 'character_customization';
   static const String _boxKey = 'appearance';
   static const String _customizedKey = 'has_customized';
+
+  static const List<String> femaleRandomNames = <String>[
+    'Maria',
+    'Azka',
+    'Jumaira',
+    'Aimen',
+    'Maham',
+    'Noor',
+    'Aiman',
+  ];
+
+  static const List<String> maleRandomNames = <String>[
+    'Alex',
+    'Sam',
+    'Noah',
+    'Leo',
+    'Omar',
+    'Milo',
+  ];
+
+  static const List<String> allRandomNames = <String>[
+    ...femaleRandomNames,
+    ...maleRandomNames,
+  ];
 
   @override
   Map<String, dynamic> get profile => _appearance.toJson();
@@ -34,27 +60,24 @@ class CharacterCustomizationFeatureImpl
     _appearance = appearance;
   }
 
-  static const List<String> _randomNames = <String>[
-    'Alex',
-    'Maya',
-    'Sam',
-    'Lily',
-    'Noah',
-    'Aria',
-    'Leo',
-    'Chloe',
-    'Omar',
-    'Zoe',
-    'Milo',
-    'Nora',
-  ];
+  @override
+  List<String> namePoolFor(BodyPreset preset) {
+    switch (preset) {
+      case BodyPreset.feminine:
+        return femaleRandomNames;
+      case BodyPreset.masculine:
+        return maleRandomNames;
+      case BodyPreset.neutral:
+        return allRandomNames;
+    }
+  }
 
   @override
-  String randomizeName() {
-    var pick = _randomNames[_random.nextInt(_randomNames.length)];
-    if (pick == _appearance.name && _randomNames.length > 1) {
-      pick =
-          _randomNames[(_randomNames.indexOf(pick) + 1) % _randomNames.length];
+  String randomizeName({BodyPreset? forPreset}) {
+    final pool = namePoolFor(forPreset ?? _appearance.bodyPreset);
+    var pick = pool[_random.nextInt(pool.length)];
+    if (pick == _appearance.name && pool.length > 1) {
+      pick = pool[(pool.indexOf(pick) + 1) % pool.length];
     }
     _appearance = _appearance.copyWith(name: pick);
     return pick;
@@ -127,7 +150,9 @@ class CharacterCustomizationFeatureImpl
         }
       }
     } catch (_) {
-      _appearance = CharacterAppearance.defaultFor('Farmer');
+      _appearance = CharacterAppearance.defaultFor(
+        allRandomNames[_random.nextInt(allRandomNames.length)],
+      );
       _hasCustomized = false;
     }
 

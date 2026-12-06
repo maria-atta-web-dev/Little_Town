@@ -3,7 +3,16 @@ import 'dart:ui' as ui;
 import 'package:vector_math/vector_math.dart';
 
 /// Role or occupation of an NPC in the town.
-enum NPCRole { shopkeeper, farmer, gardener, fisher, carpenter, resident }
+enum NPCRole {
+  shopkeeper,
+  farmer,
+  gardener,
+  fisher,
+  carpenter,
+  baker,
+  child,
+  resident,
+}
 
 /// NPC personality type affecting dialogue tone.
 enum NPCPersonality { cheerful, gruff, gentle, curious, calm, energetic }
@@ -56,6 +65,8 @@ class NPCData {
     this.assignedArea,
     this.giftPreferences = const <String, int>{},
     this.introDialogue = '',
+    this.isFemale = false,
+    this.isChild = false,
   });
 
   /// Unique identifier for this NPC.
@@ -90,6 +101,12 @@ class NPCData {
 
   /// Dialogue shown when first meeting the NPC.
   final String introDialogue;
+
+  /// Whether the villager uses a female character model and styling.
+  final bool isFemale;
+
+  /// Whether the villager is a child restricted to designated safe play areas.
+  final bool isChild;
 
   /// Returns the schedule entry active at [secondsOfDay], or null.
   ScheduleEntry? entryAt(int secondsOfDay) {
@@ -245,6 +262,7 @@ NPCRegistry createDefaultNPCRegistry() {
       name: 'Mara',
       role: NPCRole.shopkeeper,
       personality: NPCPersonality.cheerful,
+      isFemale: true,
       homeLocation: Vector2(745, 226),
       preferredLocation: Vector2(597, 244),
       assignedArea: const ui.Rect.fromLTWH(525, 226, 260, 54),
@@ -396,6 +414,7 @@ NPCRegistry createDefaultNPCRegistry() {
       name: 'Elsa',
       role: NPCRole.gardener,
       personality: NPCPersonality.gentle,
+      isFemale: true,
       homeLocation: Vector2(747, 556),
       preferredLocation: Vector2(676, 402),
       assignedArea: const ui.Rect.fromLTWH(645, 355, 165, 215),
@@ -612,6 +631,7 @@ NPCRegistry createDefaultNPCRegistry() {
       name: 'Luna',
       role: NPCRole.resident,
       personality: NPCPersonality.energetic,
+      isFemale: true,
       homeLocation: Vector2(657, 360),
       preferredLocation: Vector2(582, 308),
       assignedArea: const ui.Rect.fromLTWH(532, 236, 190, 134),
@@ -676,6 +696,233 @@ NPCRegistry createDefaultNPCRegistry() {
       },
       introDialogue:
           "Hi! I'm Luna! I love exploring town and meeting friendly neighbors.",
+    ),
+  );
+
+  // 7. Nadia — Neighborhood baker (visits Market Stall, Community Garden & bench)
+  registry.register(
+    NPCData(
+      id: 'npc_baker_nadia',
+      name: 'Nadia',
+      role: NPCRole.baker,
+      personality: NPCPersonality.cheerful,
+      isFemale: true,
+      homeLocation: Vector2(840, 292),
+      preferredLocation: Vector2(1181, 224),
+      assignedArea: const ui.Rect.fromLTWH(680, 220, 560, 225),
+      schedule: [
+        ScheduleEntry(
+          startSecond: 7 * 3600,
+          endSecond: 11 * 3600,
+          location: Vector2(1181, 224),
+          action: 'visiting_market_stall',
+        ),
+        ScheduleEntry(
+          startSecond: 11 * 3600,
+          endSecond: 14 * 3600,
+          location: Vector2(718, 396),
+          action: 'watering_garden',
+        ),
+        ScheduleEntry(
+          startSecond: 14 * 3600,
+          endSecond: 18 * 3600,
+          location: Vector2(749, 293),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 18 * 3600,
+          endSecond: 7 * 3600 + 86400,
+          location: Vector2(840, 292),
+          action: 'sleeping',
+        ),
+      ],
+      dialogue: {
+        'greeting': [
+          'Good morning! Fresh bread pairs wonderfully with orchard fruit!',
+          'I stopped by the market stall—neighbors love your wool and eggs!',
+        ],
+        'how_are_you': [
+          'Happy and busy! Helping water the community beds always brightens my day.',
+        ],
+        'help': [
+          'Pack raw wool at the yard table or bring eggs and milk to the market stall!',
+        ],
+        'farewell': ['Warm wishes from the bakery!', 'See you soon, friend!'],
+        'gift_response': ['Oh, fresh farm goods! Thank you so much!'],
+      },
+      giftPreferences: {
+        'animal_product_egg': 12,
+        'animal_product_milk': 12,
+        'food_apple': 10,
+        'packaged_wool': 15,
+      },
+      introDialogue: "I'm Nadia! I help tend the community garden and love visiting the market stall.",
+    ),
+  );
+
+  // 8. Ayesha — Community caretaker & gardener (garden, park bench & playground supervision)
+  registry.register(
+    NPCData(
+      id: 'npc_resident_ayesha',
+      name: 'Ayesha',
+      role: NPCRole.gardener,
+      personality: NPCPersonality.gentle,
+      isFemale: true,
+      homeLocation: Vector2(822, 518),
+      preferredLocation: Vector2(745, 408),
+      assignedArea: const ui.Rect.fromLTWH(555, 270, 290, 270),
+      schedule: [
+        ScheduleEntry(
+          startSecond: 6 * 3600,
+          endSecond: 11 * 3600,
+          location: Vector2(745, 408),
+          action: 'watering_garden',
+        ),
+        ScheduleEntry(
+          startSecond: 11 * 3600,
+          endSecond: 16 * 3600,
+          location: Vector2(579, 289),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 16 * 3600,
+          endSecond: 19 * 3600,
+          location: Vector2(800, 448),
+          action: 'supervising_play',
+        ),
+        ScheduleEntry(
+          startSecond: 19 * 3600,
+          endSecond: 6 * 3600 + 86400,
+          location: Vector2(822, 518),
+          action: 'sleeping',
+        ),
+      ],
+      dialogue: {
+        'greeting': [
+          'Hello! The community garden looks lush after morning watering.',
+          'The neighborhood bench has such a peaceful breeze today.',
+        ],
+        'how_are_you': [
+          'Relaxed and grateful to share such a caring neighborhood!',
+        ],
+        'help': [
+          'Try planting saplings in your orchard and keeping them watered!',
+        ],
+        'farewell': ['Take good care, neighbor!'],
+        'gift_response': ['Thank you! How kind of you to share!'],
+      },
+      giftPreferences: {'food_apple': 10, 'food_bread': 8, 'fruit_cherry': 12},
+      introDialogue: "Hi! I'm Ayesha. I help water the town garden and look after the kids at the park.",
+    ),
+  );
+
+  // 9. Sara — Child playing safely inside the Neighborhood Playground
+  registry.register(
+    NPCData(
+      id: 'npc_child_sara',
+      name: 'Sara',
+      role: NPCRole.child,
+      personality: NPCPersonality.energetic,
+      isFemale: true,
+      isChild: true,
+      homeLocation: Vector2(836, 446),
+      preferredLocation: Vector2(852, 438),
+      assignedArea: const ui.Rect.fromLTWH(816, 418, 96, 60),
+      schedule: [
+        ScheduleEntry(
+          startSecond: 7 * 3600,
+          endSecond: 11 * 3600,
+          location: Vector2(842, 438),
+          action: 'playing_slide',
+        ),
+        ScheduleEntry(
+          startSecond: 11 * 3600,
+          endSecond: 13 * 3600,
+          location: Vector2(856, 464),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 13 * 3600,
+          endSecond: 18 * 3600,
+          location: Vector2(872, 456),
+          action: 'playing_toys',
+        ),
+        ScheduleEntry(
+          startSecond: 18 * 3600,
+          endSecond: 7 * 3600 + 86400,
+          location: Vector2(836, 446),
+          action: 'sleeping',
+        ),
+      ],
+      dialogue: {
+        'greeting': [
+          'Hi! Come see our slide and sandbox in the safe playground!',
+          'Zayd and I love playing with our yellow ball after morning snacks!',
+        ],
+        'how_are_you': ['Having the best playtime ever!'],
+        'help': [
+          'We always stay safely inside our park fence away from roads!',
+        ],
+        'farewell': ['Bye! Visit our playground again soon!'],
+        'gift_response': ['Yay! Thank you so much!'],
+      },
+      giftPreferences: {'food_apple': 10, 'fruit_mango': 12, 'fruit_peach': 10},
+      introDialogue:
+          "Hi! I'm Sara! I play right here in the neighborhood park.",
+    ),
+  );
+
+  // 10. Zayd — Child playing safely inside the Neighborhood Playground
+  registry.register(
+    NPCData(
+      id: 'npc_child_zayd',
+      name: 'Zayd',
+      role: NPCRole.child,
+      personality: NPCPersonality.curious,
+      isChild: true,
+      homeLocation: Vector2(890, 446),
+      preferredLocation: Vector2(886, 458),
+      assignedArea: const ui.Rect.fromLTWH(816, 418, 96, 60),
+      schedule: [
+        ScheduleEntry(
+          startSecond: 7 * 3600,
+          endSecond: 11 * 3600,
+          location: Vector2(886, 458),
+          action: 'playing_ball',
+        ),
+        ScheduleEntry(
+          startSecond: 11 * 3600,
+          endSecond: 13 * 3600,
+          location: Vector2(872, 466),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 13 * 3600,
+          endSecond: 18 * 3600,
+          location: Vector2(864, 442),
+          action: 'playing_together',
+        ),
+        ScheduleEntry(
+          startSecond: 18 * 3600,
+          endSecond: 7 * 3600 + 86400,
+          location: Vector2(890, 446),
+          action: 'sleeping',
+        ),
+      ],
+      dialogue: {
+        'greeting': [
+          'Hello! Watch how high we bounce our ball in the park!',
+          'Did you feed the baby chicks and bunnies on your farm today?',
+        ],
+        'how_are_you': ['Ready to play another round of tag with Sara!'],
+        'help': [
+          'Adults look after the gardens while we keep our toys tidy here!',
+        ],
+        'farewell': ['See ya later! Have fun farming!'],
+        'gift_response': ['Awesome! Thanks, neighbor!'],
+      },
+      giftPreferences: {'food_apple': 10, 'food_bread': 8, 'fruit_cherry': 12},
+      introDialogue: "Hi! I'm Zayd! Our playground is super fun and safe.",
     ),
   );
 

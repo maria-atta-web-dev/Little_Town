@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/core/services/service_locator.dart';
+import 'package:my_little_town/features/character_customization/character_customization.dart';
 import 'package:my_little_town/features/cooking/cooking.dart';
 import 'package:my_little_town/features/crafting/crafting.dart';
 import 'package:my_little_town/features/economy/economy.dart';
@@ -11,6 +13,8 @@ import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/player/player_model.dart';
 import 'package:my_little_town/features/storage/storage.dart';
 import 'package:my_little_town/features/workers/workers.dart';
+import 'package:my_little_town/game/world/game_world.dart' show InteractionKind;
+import 'package:my_little_town/presentation/screens/character_customization_screen.dart';
 import 'package:my_little_town/presentation/screens/cooking_screen/cooking_screen.dart';
 import 'package:my_little_town/presentation/screens/crafting_screen/crafting_screen.dart';
 import 'package:my_little_town/presentation/screens/hiring_screen/hiring_screen.dart';
@@ -63,9 +67,14 @@ void main() {
               },
               feedbackMessage: 'Turnip Seeds selected.',
               interactionLabel: 'Talk to Mara',
+              interactionKind: InteractionKind.npc,
               objectiveLabel: 'First Harvest (1/3)',
+              objectiveInstruction: 'Follow arrow to Mara & say hello.',
+              objectiveReward: 'Reward: 60c +3 supplies',
               objectiveAngle: 0.75,
+              isTargetOffScreen: true,
               onCustomize: () {},
+              onHelp: () {},
               onSave: () {},
             ),
           ),
@@ -78,6 +87,7 @@ void main() {
       expect(find.text('Interact'), findsOneWidget);
       expect(find.text('Talk to Mara'), findsOneWidget);
       expect(find.text('First Harvest (1/3)'), findsOneWidget);
+      expect(find.text('Hoe'), findsNothing);
     },
   );
 
@@ -241,6 +251,47 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'CharacterCustomizationScreen fits 360x820 and female Random Name works',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final feature = CharacterCustomizationFeatureImpl();
+      ServiceLocator.instance.registerSingleton<CharacterCustomizationFeature>(
+        feature,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const CharacterCustomizationScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      expect(find.text('Female'), findsOneWidget);
+      expect(find.text('Male'), findsOneWidget);
+
+      await tester.tap(find.text('Female'));
+      await tester.pumpAndSettle();
+      expect(feature.appearance.bodyPreset, BodyPreset.feminine);
+
+      await tester.tap(find.byTooltip('Random Name'));
+      await tester.pumpAndSettle();
+      expect(
+        CharacterCustomizationFeatureImpl.femaleRandomNames,
+        contains(feature.appearance.name),
+      );
+
+      await tester.enterText(find.byType(TextField), 'Noor');
+      await tester.pumpAndSettle();
+      expect(feature.appearance.name, 'Noor');
     },
   );
 }

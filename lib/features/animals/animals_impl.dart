@@ -371,12 +371,70 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     }
   }
 
+  static const Map<AnimalType, List<String>> _compatibleFeeds = {
+    AnimalType.chicken: [
+      'feed_poultry',
+      'animal_feed',
+      'seed_turnip',
+      'seed_carrot',
+      'seed_tomato',
+      'seed_potato',
+      'seed_strawberry',
+    ],
+    AnimalType.rooster: [
+      'feed_poultry',
+      'animal_feed',
+      'seed_turnip',
+      'seed_carrot',
+      'seed_tomato',
+    ],
+    AnimalType.chick: [
+      'feed_poultry',
+      'animal_feed',
+      'seed_turnip',
+      'seed_carrot',
+    ],
+    AnimalType.cow: [
+      'feed_cattle',
+      'feed_hay',
+      'material_fiber',
+      'animal_feed',
+    ],
+    AnimalType.sheep: ['feed_hay', 'material_fiber', 'animal_feed'],
+    AnimalType.goat: ['feed_goat', 'feed_hay', 'material_fiber', 'animal_feed'],
+    AnimalType.duck: [
+      'feed_duck',
+      'feed_poultry',
+      'animal_feed',
+      'seed_turnip',
+      'seed_carrot',
+    ],
+    AnimalType.rabbit: [
+      'feed_rabbit',
+      'carrot',
+      'turnip',
+      'tomato',
+      'animal_feed',
+    ],
+    AnimalType.dog: ['food_bread', 'fresh_fish_meal', 'meal_cheese_toast'],
+    AnimalType.cat: ['food_bread', 'fresh_fish_meal', 'meal_cheese_toast'],
+  };
+
+  /// Returns the compatible feed item IDs for [type].
+  List<String> compatibleFeedsFor(AnimalType type) =>
+      List.unmodifiable(_compatibleFeeds[type] ?? const <String>[]);
+
+  /// Returns whether [feedItemId] is a valid food for [type].
+  bool acceptsFeedFor(AnimalType type, String feedItemId) {
+    final data = _registry.dataFor(type);
+    if (data == null) return false;
+    return _acceptsFeed(data, feedItemId);
+  }
+
   bool _acceptsFeed(AnimalData data, String feedItemId) {
     if (feedItemId == data.feedItemId) return true;
-    if (data.category == AnimalCategory.farm && feedItemId == 'animal_feed') {
-      return true;
-    }
-    return false;
+    final list = _compatibleFeeds[data.type];
+    return list != null && list.contains(feedItemId);
   }
 
   /// Adds feed to an enclosure's feeding station and triggers eating.
@@ -436,7 +494,12 @@ class AnimalsFeatureImpl implements AnimalsFeature {
   }
 
   @override
-  FeedResult feedAnimal(String id, String feedItemId) {
+  FeedResult feedAnimal(
+    String id,
+    String feedItemId, {
+    Vector2? walkToFoodSpot,
+    ui.VoidCallback? onArrivedAtFood,
+  }) {
     final state = _states[id];
     if (state == null) {
       return const FeedResult(
@@ -477,12 +540,18 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     final comp = _components[id];
     if (comp != null) {
       comp.state = newState;
-      comp.triggerEating();
+      if (walkToFoodSpot != null) {
+        comp.walkToFoodAndEat(walkToFoodSpot, onArrived: onArrivedAtFood);
+      } else {
+        comp.triggerEating();
+      }
     }
 
     return FeedResult(
       success: true,
-      message: '${data.name} is happily eating!',
+      message: walkToFoodSpot != null
+          ? '${data.name} walks over to eat!'
+          : '${data.name} is happily eating!',
       producedItemId: null,
     );
   }

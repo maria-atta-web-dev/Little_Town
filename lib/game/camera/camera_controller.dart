@@ -68,6 +68,27 @@ class DefaultCameraController implements CameraController {
     );
   }
 
+  /// Returns the currently visible world rectangle (or mobile fallback when headless).
+  ui.Rect visibleWorldRect(Vector2 fallbackCenter) {
+    final cam = _camera;
+    if (cam == null || cam.viewport.size.x <= 0 || cam.viewport.size.y <= 0) {
+      return ui.Rect.fromCenter(
+        center: ui.Offset(fallbackCenter.x, fallbackCenter.y),
+        width: 220,
+        height: 420,
+      );
+    }
+    final zoom = cam.viewfinder.zoom > 0 ? cam.viewfinder.zoom : 1.0;
+    final halfW = (cam.viewport.size.x / 2) / zoom;
+    final halfH = (cam.viewport.size.y / 2) / zoom;
+    final c = cam.viewfinder.position;
+    return ui.Rect.fromCenter(
+      center: ui.Offset(c.x, c.y),
+      width: halfW * 2,
+      height: halfH * 2,
+    );
+  }
+
   /// Updates the camera viewfinder position each frame.
   void update(double dt) {
     final cam = _camera;
