@@ -52,8 +52,11 @@ abstract final class AppTheme {
     'fish_bass': 'River Bass',
     'fish_catfish': 'Pond Catfish',
     'animal_product_egg': 'Fresh Egg',
+    'animal_product_duck_egg': 'Duck Egg',
     'animal_product_milk': 'Fresh Milk',
+    'animal_product_goat_milk': 'Goat Milk',
     'animal_product_wool': 'Soft Wool',
+    'animal_product_rabbit_wool': 'Angora Wool',
   };
 
   /// Converts internal snake_case identifiers into readable cozy UI labels.
@@ -68,6 +71,9 @@ abstract final class AppTheme {
       'material_',
       'fish_',
       'animal_product_',
+      'food_',
+      'tool_',
+      'craft_',
     ]) {
       if (normalized.startsWith(prefix)) {
         normalized = normalized.substring(prefix.length);

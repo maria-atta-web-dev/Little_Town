@@ -13,7 +13,7 @@ void main() {
     });
 
     test('registers all sample quests', () {
-      expect(registry.allQuests.length, 5);
+      expect(registry.allQuests.length, 11);
     });
 
     test('questById returns correct quest', () {

@@ -15,6 +15,7 @@ class InventoryScreen extends StatefulWidget {
     required this.economy,
     required this.selling,
     required this.onClose,
+    this.onEatFood,
   });
 
   final InventoryFeature inventory;
@@ -22,6 +23,7 @@ class InventoryScreen extends StatefulWidget {
   final EconomyFeature economy;
   final SellingFeature selling;
   final VoidCallback onClose;
+  final String? Function(String itemId)? onEatFood;
 
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
@@ -67,6 +69,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
         _selectedItemId = null;
       }
     });
+  }
+
+  void _eatSelected() {
+    final itemId = _selectedItemId;
+    if (itemId == null || widget.onEatFood == null) return;
+    final msg = widget.onEatFood!(itemId);
+    setState(() {
+      if (!widget.inventory.has(itemId, 1)) {
+        _selectedItemId = null;
+      }
+    });
+    if (msg != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+      );
+    }
   }
 
   IconData _iconForCategory(ItemCategory category) {
@@ -443,24 +461,46 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
 
     final isSellable = item.isSellable && item.sellValue != null;
-    if (!isSellable) {
+    final energyGain = energyRestoreForItem(item.id);
+    final canEat = widget.onEatFood != null && energyGain > 0;
+    if (!isSellable && !canEat) {
       return const SizedBox.shrink();
     }
 
     return SafeArea(
       top: false,
       child: Container(
-        height: 58,
+        height: 60,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         color: CozyPalette.cardCream,
-        child: ElevatedButton.icon(
-          icon: const Icon(Icons.sell, size: 20),
-          label: const Text('Sell All'),
-          onPressed: _sellSelected,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: CozyPalette.honeyGold,
-            foregroundColor: Colors.white,
-          ),
+        child: Row(
+          children: [
+            if (canEat)
+              Expanded(
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.restaurant, size: 18),
+                  label: Text('Eat (+$energyGain)'),
+                  onPressed: _eatSelected,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: CozyPalette.meadowGreen,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
+            if (canEat && isSellable) const SizedBox(width: 10),
+            if (isSellable)
+              Expanded(
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.sell, size: 18),
+                  label: const Text('Sell All'),
+                  onPressed: _sellSelected,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: CozyPalette.honeyGold,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

@@ -51,8 +51,13 @@ class FarmPlotComponent extends PositionComponent {
   int _secondsWatered = 0;
   String? _cropId;
   bool _isWatered = false;
+  bool isLocked = false;
   double _sparkleTimer = 0.0;
 
+  static final ui.Paint _lockedSoilPaint = ui.Paint()
+    ..color = const ui.Color(0xFF71874C);
+  static final ui.Paint _lockedRockPaint = ui.Paint()
+    ..color = const ui.Color(0xFF8D8A82);
   static final ui.Paint _soilPaint = ui.Paint();
   static final ui.Paint _soilHighlightPaint = ui.Paint()
     ..color = const ui.Color(0x28FFF8E7);
@@ -243,6 +248,21 @@ class FarmPlotComponent extends PositionComponent {
     }
     final rect = ui.Rect.fromLTWH(0, 0, plotSize, plotSize);
     final rrect = ui.RRect.fromRectAndRadius(rect, const ui.Radius.circular(3));
+    if (isLocked) {
+      canvas.drawRRect(rrect, _lockedSoilPaint);
+      canvas.drawRRect(rrect, _borderPaint);
+      canvas.drawCircle(
+        ui.Offset(plotSize * 0.35, plotSize * 0.45),
+        4.0,
+        _lockedRockPaint,
+      );
+      canvas.drawCircle(
+        ui.Offset(plotSize * 0.65, plotSize * 0.62),
+        3.0,
+        _lockedRockPaint,
+      );
+      return;
+    }
     canvas.drawRRect(rrect, _soilPaint);
     canvas.drawRect(
       ui.Rect.fromLTWH(2, 1.5, plotSize - 4, 2.5),
@@ -428,18 +448,22 @@ class FarmPlotGrid extends Component {
     required this._rows,
     required this._plotSize,
     required this._spacing,
+    this.includeExpansion = false,
   }) : super(priority: -10);
 
   final int _columns;
   final int _rows;
   final double _plotSize;
   final double _spacing;
+  final bool includeExpansion;
 
   final List<FarmPlotComponent> _plots = <FarmPlotComponent>[];
+  int _unlockedTier = 1;
 
+  int get unlockedTier => _unlockedTier;
   List<FarmPlotComponent> get plots => List.unmodifiable(_plots);
 
-  /// Creates the grid at [origin] in world space.
+  /// Creates the grid at [origin] in world space plus expansion plots.
   void createGrid(ui.Offset origin) {
     if (_plots.isNotEmpty) {
       for (final plot in _plots) {
@@ -462,6 +486,36 @@ class FarmPlotGrid extends Component {
         _plots.add(plot);
         add(plot);
       }
+    }
+    if (includeExpansion) {
+      for (int expIdx = 0; expIdx < 12; expIdx++) {
+        final col = expIdx % 2;
+        final row = expIdx ~/ 2;
+        final tierRequired = row < 3 ? 2 : 3;
+        final plot = FarmPlotComponent(
+          plotId: 'plot_exp_$expIdx',
+          gridX: 6 + col,
+          gridY: row,
+          plotSize: _plotSize,
+        )..isLocked = _unlockedTier < tierRequired;
+        plot.position = Vector2(
+          96.0 + col * (_plotSize + _spacing),
+          678.0 + row * (_plotSize + _spacing),
+        );
+        _plots.add(plot);
+        add(plot);
+      }
+    }
+  }
+
+  /// Unlocks expansion plots up to [tier] (1..3).
+  void setUnlockedTier(int tier) {
+    _unlockedTier = tier.clamp(1, 3);
+    for (final plot in _plots) {
+      if (!plot.plotId.startsWith('plot_exp_')) continue;
+      final idx = int.tryParse(plot.plotId.substring(9)) ?? 0;
+      final tierRequired = (idx ~/ 2) < 3 ? 2 : 3;
+      plot.isLocked = _unlockedTier < tierRequired;
     }
   }
 

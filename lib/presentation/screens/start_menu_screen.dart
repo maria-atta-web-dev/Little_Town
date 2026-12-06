@@ -128,7 +128,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     }
     if (!context.mounted) return;
 
-    if (customization != null && !customization.hasCustomized) {
+    if (customization != null) {
       Navigator.of(context).pushNamed(
         AppRouter.characterCustomizationRoute,
         arguments: const {'startGameOnSave': true},

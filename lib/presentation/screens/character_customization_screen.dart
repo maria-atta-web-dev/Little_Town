@@ -94,6 +94,9 @@ class _CharacterCustomizationScreenState
             onPressed: () {
               setState(() {
                 _customization.reset();
+                if (_nameController.text != _customization.appearance.name) {
+                  _nameController.text = _customization.appearance.name;
+                }
               });
             },
           ),
@@ -122,10 +125,24 @@ class _CharacterCustomizationScreenState
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: TextField(
                               controller: _nameController,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 labelText: 'Name',
                                 hintText: 'Enter your character name',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
+                                suffixIcon: IconButton(
+                                  tooltip: 'Random Name',
+                                  icon: const Icon(Icons.auto_awesome),
+                                  onPressed: () {
+                                    final nextName = _customization
+                                        .randomizeName();
+                                    _nameController.text = nextName;
+                                    _nameController.selection =
+                                        TextSelection.collapsed(
+                                          offset: nextName.length,
+                                        );
+                                    setState(() {});
+                                  },
+                                ),
                               ),
                               maxLength: 20,
                               inputFormatters: [

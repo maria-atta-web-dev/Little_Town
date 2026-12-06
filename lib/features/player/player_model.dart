@@ -18,9 +18,9 @@ enum PlayerDirection { down, up, left, right }
 /// Configuration for the player character's movement and animation.
 class PlayerConfig {
   const PlayerConfig({
-    this.walkSpeed = 120.0,
-    this.runSpeed = 200.0,
-    this.animationSpeed = 0.15,
+    this.walkSpeed = 66.0,
+    this.runSpeed = 110.0,
+    this.animationSpeed = 0.16,
     this.pixelSize = 3.0,
     this.interactionRange = 48.0,
   });

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
+import '../../features/seasons/seasons.dart';
 import '../../features/weather/weather.dart';
 import '../systems/game_time_system.dart';
 
@@ -11,12 +12,14 @@ class WorldRenderer extends Component {
   WorldRenderer({
     required this.timeProvider,
     this.weatherProvider,
+    this.seasonProvider,
     this.worldWidth = 1000,
     this.worldHeight = 820,
   }) : super(priority: -100);
 
   final GameTime Function() timeProvider;
   final WeatherType Function()? weatherProvider;
+  final SeasonType Function()? seasonProvider;
   final double worldWidth;
   final double worldHeight;
 
@@ -145,6 +148,20 @@ class WorldRenderer extends Component {
     canvas.drawPicture(_cachedTerrain!);
 
     final weather = weatherProvider?.call() ?? WeatherType.sunny;
+    final season = seasonProvider?.call() ?? SeasonType.spring;
+    final seasonTint = switch (season) {
+      SeasonType.spring => const ui.Color(0x00000000),
+      SeasonType.summer => const ui.Color(0x14FFD54F),
+      SeasonType.autumn => const ui.Color(0x1ED87A2C),
+      SeasonType.winter => const ui.Color(0x22CFE8FF),
+    };
+    if (seasonTint.a > 0) {
+      _tintPaint.color = seasonTint;
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, worldWidth, worldHeight),
+        _tintPaint,
+      );
+    }
     final overlay = _atmosphericTint(timeProvider(), weather);
     if (overlay.a > 0) {
       _tintPaint.color = overlay;

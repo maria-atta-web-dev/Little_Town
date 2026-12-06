@@ -7,7 +7,7 @@ import 'package:vector_math/vector_math.dart' as vector_math;
 import 'animal_data.dart';
 
 /// Defines a fenced animal enclosure with solid fence segments, a hinged gate,
-/// feeding station placement, and strict interior walkable bounds.
+/// feeding station, drinking water trough, and strict interior walkable bounds.
 class AnimalEnclosure {
   const AnimalEnclosure({
     required this.id,
@@ -17,9 +17,12 @@ class AnimalEnclosure {
     required this.gateRect,
     required this.feedingStationRect,
     required this.feedingSpot,
+    this._drinkingStationRect,
+    this._drinkingSpot,
     this.shelterRect,
     this.fenceThickness = 8.0,
     this.gateOnLeft = true,
+    this.gateOnRight = false,
   });
 
   final String id;
@@ -29,9 +32,23 @@ class AnimalEnclosure {
   final ui.Rect gateRect;
   final ui.Rect feedingStationRect;
   final vector_math.Vector2 feedingSpot;
+  final ui.Rect? _drinkingStationRect;
+  final vector_math.Vector2? _drinkingSpot;
   final ui.Rect? shelterRect;
   final double fenceThickness;
   final bool gateOnLeft;
+  final bool gateOnRight;
+
+  ui.Rect get drinkingStationRect =>
+      _drinkingStationRect ??
+      ui.Rect.fromLTWH(bounds.right - 46, bounds.bottom - 30, 24, 14);
+
+  vector_math.Vector2 get drinkingSpot =>
+      _drinkingSpot ??
+      vector_math.Vector2(
+        drinkingStationRect.center.dx - 16,
+        drinkingStationRect.center.dy,
+      );
 
   /// Safe interior area where animals can walk without touching fences.
   ui.Rect get walkableBounds {
@@ -44,10 +61,11 @@ class AnimalEnclosure {
     );
   }
 
-  /// Internal solid obstacles inside the enclosure (shelter + feeding trough).
+  /// Internal solid obstacles inside the enclosure (shelter + troughs).
   List<ui.Rect> get interiorSolids => <ui.Rect>[
     ?shelterRect,
     feedingStationRect,
+    drinkingStationRect,
   ];
 
   /// Returns true when [point] is safely inside [walkableBounds] and clear of
@@ -110,10 +128,36 @@ class AnimalEnclosure {
     final segments = <ui.Rect>[
       ui.Rect.fromLTWH(bounds.left, bounds.top, bounds.width, t),
       ui.Rect.fromLTWH(bounds.left, bounds.bottom - t, bounds.width, t),
-      ui.Rect.fromLTWH(bounds.right - t, bounds.top, t, bounds.height),
     ];
 
-    if (gateOnLeft) {
+    if (gateOnRight) {
+      if (gateRect.top > bounds.top) {
+        segments.add(
+          ui.Rect.fromLTWH(
+            bounds.right - t,
+            bounds.top,
+            t,
+            gateRect.top - bounds.top,
+          ),
+        );
+      }
+      if (gateRect.bottom < bounds.bottom) {
+        segments.add(
+          ui.Rect.fromLTWH(
+            bounds.right - t,
+            gateRect.bottom,
+            t,
+            bounds.bottom - gateRect.bottom,
+          ),
+        );
+      }
+    } else {
+      segments.add(
+        ui.Rect.fromLTWH(bounds.right - t, bounds.top, t, bounds.height),
+      );
+    }
+
+    if (gateOnLeft && !gateOnRight) {
       if (gateRect.top > bounds.top) {
         segments.add(
           ui.Rect.fromLTWH(
@@ -145,6 +189,7 @@ class AnimalEnclosure {
       segments.add(shelterRect!);
     }
     segments.add(feedingStationRect);
+    segments.add(drinkingStationRect);
     return segments;
   }
 }
@@ -161,13 +206,15 @@ class AnimalEnclosureRegistry {
     register(
       AnimalEnclosure(
         id: 'enclosure_chicken',
-        name: 'Chicken Coop Yard',
+        name: 'Poultry Yard',
         animalType: AnimalType.chicken,
-        bounds: const ui.Rect.fromLTWH(366, 412, 140, 112),
-        gateRect: const ui.Rect.fromLTWH(366, 454, 10, 34),
-        shelterRect: const ui.Rect.fromLTWH(382, 424, 34, 24),
-        feedingStationRect: const ui.Rect.fromLTWH(458, 434, 28, 18),
-        feedingSpot: vector_math.Vector2(472, 464),
+        bounds: const ui.Rect.fromLTWH(366, 398, 152, 114),
+        gateRect: const ui.Rect.fromLTWH(366, 442, 10, 34),
+        shelterRect: const ui.Rect.fromLTWH(382, 410, 34, 24),
+        feedingStationRect: const ui.Rect.fromLTWH(468, 414, 28, 18),
+        feedingSpot: vector_math.Vector2(478, 446),
+        drinkingStationRect: const ui.Rect.fromLTWH(472, 480, 24, 14),
+        drinkingSpot: vector_math.Vector2(452, 484),
       ),
     );
     register(
@@ -175,11 +222,13 @@ class AnimalEnclosureRegistry {
         id: 'enclosure_sheep',
         name: 'Sheep Meadow',
         animalType: AnimalType.sheep,
-        bounds: const ui.Rect.fromLTWH(366, 542, 140, 120),
-        gateRect: const ui.Rect.fromLTWH(366, 586, 10, 34),
-        shelterRect: const ui.Rect.fromLTWH(382, 554, 34, 24),
-        feedingStationRect: const ui.Rect.fromLTWH(456, 562, 32, 20),
-        feedingSpot: vector_math.Vector2(472, 596),
+        bounds: const ui.Rect.fromLTWH(366, 526, 152, 114),
+        gateRect: const ui.Rect.fromLTWH(366, 570, 10, 34),
+        shelterRect: const ui.Rect.fromLTWH(382, 538, 34, 24),
+        feedingStationRect: const ui.Rect.fromLTWH(464, 542, 32, 18),
+        feedingSpot: vector_math.Vector2(476, 574),
+        drinkingStationRect: const ui.Rect.fromLTWH(472, 608, 24, 14),
+        drinkingSpot: vector_math.Vector2(452, 612),
       ),
     );
     register(
@@ -187,11 +236,59 @@ class AnimalEnclosureRegistry {
         id: 'enclosure_cow',
         name: 'Cow Pasture',
         animalType: AnimalType.cow,
-        bounds: const ui.Rect.fromLTWH(366, 680, 168, 116),
-        gateRect: const ui.Rect.fromLTWH(366, 722, 10, 36),
-        shelterRect: const ui.Rect.fromLTWH(384, 692, 40, 26),
-        feedingStationRect: const ui.Rect.fromLTWH(482, 700, 34, 22),
-        feedingSpot: vector_math.Vector2(492, 742),
+        bounds: const ui.Rect.fromLTWH(366, 654, 168, 114),
+        gateRect: const ui.Rect.fromLTWH(366, 696, 10, 36),
+        shelterRect: const ui.Rect.fromLTWH(384, 666, 40, 26),
+        feedingStationRect: const ui.Rect.fromLTWH(480, 670, 34, 20),
+        feedingSpot: vector_math.Vector2(488, 706),
+        drinkingStationRect: const ui.Rect.fromLTWH(486, 738, 26, 15),
+        drinkingSpot: vector_math.Vector2(464, 742),
+      ),
+    );
+    register(
+      AnimalEnclosure(
+        id: 'enclosure_duck',
+        name: 'Duck Pond',
+        animalType: AnimalType.duck,
+        bounds: const ui.Rect.fromLTWH(366, 782, 168, 118),
+        gateRect: const ui.Rect.fromLTWH(366, 824, 10, 34),
+        shelterRect: const ui.Rect.fromLTWH(384, 796, 42, 28),
+        feedingStationRect: const ui.Rect.fromLTWH(482, 798, 30, 18),
+        feedingSpot: vector_math.Vector2(486, 832),
+        drinkingStationRect: const ui.Rect.fromLTWH(486, 868, 26, 14),
+        drinkingSpot: vector_math.Vector2(464, 872),
+      ),
+    );
+    register(
+      AnimalEnclosure(
+        id: 'enclosure_goat',
+        name: 'Goat Pen',
+        animalType: AnimalType.goat,
+        bounds: const ui.Rect.fromLTWH(194, 678, 134, 106),
+        gateRect: const ui.Rect.fromLTWH(318, 714, 10, 34),
+        shelterRect: const ui.Rect.fromLTWH(210, 692, 34, 24),
+        feedingStationRect: const ui.Rect.fromLTWH(276, 694, 28, 18),
+        feedingSpot: vector_math.Vector2(280, 728),
+        drinkingStationRect: const ui.Rect.fromLTWH(212, 752, 24, 14),
+        drinkingSpot: vector_math.Vector2(248, 756),
+        gateOnLeft: false,
+        gateOnRight: true,
+      ),
+    );
+    register(
+      AnimalEnclosure(
+        id: 'enclosure_rabbit',
+        name: 'Rabbit Hutch',
+        animalType: AnimalType.rabbit,
+        bounds: const ui.Rect.fromLTWH(194, 796, 134, 104),
+        gateRect: const ui.Rect.fromLTWH(318, 830, 10, 34),
+        shelterRect: const ui.Rect.fromLTWH(210, 810, 34, 24),
+        feedingStationRect: const ui.Rect.fromLTWH(276, 812, 28, 18),
+        feedingSpot: vector_math.Vector2(280, 846),
+        drinkingStationRect: const ui.Rect.fromLTWH(212, 868, 24, 14),
+        drinkingSpot: vector_math.Vector2(248, 872),
+        gateOnLeft: false,
+        gateOnRight: true,
       ),
     );
   }
@@ -203,6 +300,9 @@ class AnimalEnclosureRegistry {
   AnimalEnclosure? byId(String id) => _enclosures[id];
 
   AnimalEnclosure? forAnimalType(AnimalType type) {
+    if (type == AnimalType.rooster || type == AnimalType.chick) {
+      return _enclosures['enclosure_chicken'];
+    }
     for (final enclosure in _enclosures.values) {
       if (enclosure.animalType == type) return enclosure;
     }
@@ -503,10 +603,22 @@ class EnclosureFenceComponent extends PositionComponent {
       ..lineTo(local.center.dx, local.top)
       ..lineTo(local.right + 1, local.top + local.height * 0.42)
       ..close();
+    if (enclosure.animalType == AnimalType.duck) {
+      final pond = ui.RRect.fromRectAndRadius(
+        local.deflate(1.5),
+        const ui.Radius.circular(10),
+      );
+      _coopRoofPaint.color = const ui.Color(0xFF4CA3D4);
+      canvas.drawRRect(pond, _coopRoofPaint);
+      canvas.drawRRect(pond, _outlinePaint);
+      return;
+    }
     _coopRoofPaint.color = switch (enclosure.animalType) {
       AnimalType.chicken => const ui.Color(0xFFC25138),
       AnimalType.sheep => const ui.Color(0xFF4F7A54),
       AnimalType.cow => const ui.Color(0xFF8C523B),
+      AnimalType.goat => const ui.Color(0xFF6D7B47),
+      AnimalType.rabbit => const ui.Color(0xFFB56B52),
       _ => const ui.Color(0xFF795548),
     };
     canvas.drawPath(roofPath, _coopRoofPaint);
@@ -522,9 +634,21 @@ class EnclosureFenceComponent extends PositionComponent {
     _drawHorizontalRail(canvas, 2, w - 2, h - 7.5);
     _drawHorizontalRail(canvas, 2, w - 2, h - 4.2);
 
-    _drawVerticalRail(canvas, w - 5.5, 2, h - 2);
-    _drawVerticalRail(canvas, w - 3.0, 2, h - 2);
-    if (enclosure.gateOnLeft) {
+    if (enclosure.gateOnRight) {
+      if (gateTop > 4) {
+        _drawVerticalRail(canvas, w - 5.5, 2, gateTop);
+        _drawVerticalRail(canvas, w - 3.0, 2, gateTop);
+      }
+      if (gateBottom < h - 4) {
+        _drawVerticalRail(canvas, w - 5.5, gateBottom, h - 2);
+        _drawVerticalRail(canvas, w - 3.0, gateBottom, h - 2);
+      }
+    } else {
+      _drawVerticalRail(canvas, w - 5.5, 2, h - 2);
+      _drawVerticalRail(canvas, w - 3.0, 2, h - 2);
+    }
+
+    if (enclosure.gateOnLeft && !enclosure.gateOnRight) {
       if (gateTop > 4) {
         _drawVerticalRail(canvas, 2.0, 2, gateTop);
         _drawVerticalRail(canvas, 4.4, 2, gateTop);
@@ -546,8 +670,13 @@ class EnclosureFenceComponent extends PositionComponent {
     _drawPost(canvas, w - 6.0, h - 8.0);
 
     for (double y = 20.0; y < h - 10; y += 22.0) {
-      _drawPost(canvas, w - 6.0, y);
-      if (!enclosure.gateOnLeft || y + 8 < gateTop || y > gateBottom) {
+      if (!enclosure.gateOnRight || y + 8 < gateTop || y > gateBottom) {
+        _drawPost(canvas, w - 6.0, y);
+      }
+      if (!enclosure.gateOnLeft ||
+          enclosure.gateOnRight ||
+          y + 8 < gateTop ||
+          y > gateBottom) {
         _drawPost(canvas, 1.0, y);
       }
     }
@@ -574,5 +703,142 @@ class EnclosureFenceComponent extends PositionComponent {
       _postPaint,
     );
     canvas.drawRect(ui.Rect.fromLTWH(x, y, 5, 2.2), _postCapPaint);
+  }
+}
+
+/// Interactive drinking water trough inside an [AnimalEnclosure].
+class DrinkingStationComponent extends PositionComponent {
+  DrinkingStationComponent({
+    required this.enclosureId,
+    required ui.Rect rect,
+    this.waterCharges = 4,
+  }) : super(
+         position: vector_math.Vector2(rect.left, rect.top),
+         size: vector_math.Vector2(rect.width, rect.height),
+         priority: rect.bottom.toInt(),
+       );
+
+  final String enclosureId;
+  int waterCharges;
+  double _ripple = 0.0;
+
+  bool get hasWater => waterCharges > 0;
+
+  ui.Rect get hitbox =>
+      ui.Rect.fromLTWH(position.x, position.y, size.x, size.y);
+
+  void refill() {
+    waterCharges = 4;
+  }
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x2E000000);
+  static final ui.Paint _stonePaint = ui.Paint()
+    ..color = const ui.Color(0xFF7D7B76);
+  static final ui.Paint _stoneLightPaint = ui.Paint()
+    ..color = const ui.Color(0xFFA09E98);
+  static final ui.Paint _dryPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4A4843);
+  static final ui.Paint _waterPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4FC3F7);
+  static final ui.Paint _ripplePaint = ui.Paint()
+    ..color = const ui.Color(0x99E1F5FE)
+    ..strokeWidth = 1.1;
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 0.9;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _ripple += dt;
+  }
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    canvas.drawOval(
+      ui.Rect.fromLTWH(1, h * 0.72, w - 2, h * 0.34),
+      _shadowPaint,
+    );
+    final outer = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(0, 0, w, h * 0.88),
+      const ui.Radius.circular(3.0),
+    );
+    canvas.drawRRect(outer, _stonePaint);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(1.5, 1.2, w - 3, h * 0.32),
+        const ui.Radius.circular(2.0),
+      ),
+      _stoneLightPaint,
+    );
+    final basin = ui.Rect.fromLTWH(3.0, 3.2, w - 6, h * 0.46);
+    canvas.drawRect(basin, hasWater ? _waterPaint : _dryPaint);
+    if (hasWater) {
+      final offset = sin(_ripple * 3.0) * 1.4;
+      canvas.drawLine(
+        ui.Offset(basin.left + 3 + offset, basin.center.dy),
+        ui.Offset(basin.right - 4 + offset, basin.center.dy),
+        _ripplePaint,
+      );
+    }
+    canvas.drawRRect(outer, _outlinePaint);
+  }
+}
+
+/// Small wooden identification signboard beside an animal enclosure gate.
+class EnclosureSignComponent extends PositionComponent {
+  EnclosureSignComponent({required this.enclosure})
+    : super(
+        position: vector_math.Vector2(
+          enclosure.gateOnRight
+              ? enclosure.gateRect.left - 34
+              : enclosure.gateRect.left + 14,
+          enclosure.bounds.top - 10,
+        ),
+        size: vector_math.Vector2(44, 15),
+        priority: enclosure.bounds.top.toInt() + 2,
+      );
+
+  final AnimalEnclosure enclosure;
+  ui.Paragraph? _paragraph;
+
+  static final ui.Paint _postPaint = ui.Paint()
+    ..color = const ui.Color(0xFF5D4037);
+  static final ui.Paint _boardPaint = ui.Paint()
+    ..color = const ui.Color(0xFFF3E4C8);
+  static final ui.Paint _borderPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    _paragraph ??=
+        (ui.ParagraphBuilder(
+                ui.ParagraphStyle(
+                  textAlign: ui.TextAlign.center,
+                  fontSize: 5.5,
+                  fontWeight: ui.FontWeight.w700,
+                ),
+              )
+              ..pushStyle(ui.TextStyle(color: const ui.Color(0xFF3E2723)))
+              ..addText(enclosure.name))
+            .build()
+          ..layout(const ui.ParagraphConstraints(width: 42));
+
+    canvas.drawRect(ui.Rect.fromLTWH(20, 10, 4, 6), _postPaint);
+    final board = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(0, 0, size.x, 11),
+      const ui.Radius.circular(2.0),
+    );
+    canvas.drawRRect(board, _boardPaint);
+    canvas.drawRRect(board, _borderPaint);
+    canvas.drawParagraph(_paragraph!, const ui.Offset(1, 2));
   }
 }

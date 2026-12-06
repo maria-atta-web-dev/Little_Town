@@ -22,6 +22,9 @@ abstract class CharacterCustomizationFeature {
   /// Randomizes the appearance.
   void randomize();
 
+  /// Picks a cozy random farmer name.
+  String randomizeName();
+
   /// Resets to default appearance.
   void reset();
 

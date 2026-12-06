@@ -1,0 +1,487 @@
+import 'package:flutter/material.dart';
+
+import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/features/economy/economy.dart';
+import 'package:my_little_town/features/inventory/inventory.dart';
+
+/// Supermarket shelf categories.
+enum SupermarketAisle { feedAndSupplies, seeds, ingredients, toolsAndLand }
+
+/// Functional Supermarket screen with product aisles, a shopping basket,
+/// farm expansion & tool upgrades, and safe checkout validation.
+class SupermarketScreen extends StatefulWidget {
+  const SupermarketScreen({
+    super.key,
+    required this.inventory,
+    required this.itemRegistry,
+    required this.economy,
+    required this.unlockedPlotTier,
+    required this.hoeTier,
+    required this.wateringTier,
+    required this.onExpandFarmLand,
+    required this.onUpgradeHoe,
+    required this.onUpgradeWateringCan,
+    required this.onPurchased,
+    required this.onClose,
+  });
+
+  final InventoryFeature inventory;
+  final ItemRegistry itemRegistry;
+  final EconomyFeature economy;
+  final int unlockedPlotTier;
+  final int hoeTier;
+  final int wateringTier;
+  final ({bool success, String message}) Function() onExpandFarmLand;
+  final ({bool success, String message}) Function() onUpgradeHoe;
+  final ({bool success, String message}) Function() onUpgradeWateringCan;
+  final void Function(String itemId, int quantity) onPurchased;
+  final VoidCallback onClose;
+
+  @override
+  State<SupermarketScreen> createState() => _SupermarketScreenState();
+}
+
+class _SupermarketScreenState extends State<SupermarketScreen> {
+  SupermarketAisle _aisle = SupermarketAisle.feedAndSupplies;
+  final Map<String, int> _basket = <String, int>{};
+  bool _checkingOut = false;
+  String? _feedback;
+
+  static const Map<SupermarketAisle, List<String>> _aisleItems = {
+    SupermarketAisle.feedAndSupplies: [
+      'animal_feed',
+      'fishing_bait',
+      'fishing_lure',
+      'household_soap',
+      'household_candle',
+    ],
+    SupermarketAisle.seeds: [
+      'seed_turnip',
+      'seed_carrot',
+      'seed_tomato',
+      'seed_potato',
+      'seed_strawberry',
+    ],
+    SupermarketAisle.ingredients: [
+      'wheat',
+      'cooking_flour',
+      'cooking_sugar',
+      'cooking_butter',
+      'clay',
+    ],
+  };
+
+  int get _basketCount => _basket.values.fold<int>(0, (s, q) => s + q);
+
+  int get _basketTotal {
+    var total = 0;
+    for (final entry in _basket.entries) {
+      final item = widget.itemRegistry.itemById(entry.key);
+      total += (item?.buyValue ?? 0) * entry.value;
+    }
+    return total;
+  }
+
+  void _addToBasket(String itemId) {
+    setState(() {
+      _basket[itemId] = (_basket[itemId] ?? 0) + 1;
+      _feedback = null;
+    });
+  }
+
+  void _updateBasketQty(String itemId, int delta) {
+    setState(() {
+      final next = (_basket[itemId] ?? 0) + delta;
+      if (next <= 0) {
+        _basket.remove(itemId);
+      } else {
+        _basket[itemId] = next;
+      }
+      _feedback = null;
+    });
+  }
+
+  void _checkout() {
+    if (_checkingOut || _basket.isEmpty) return;
+    _checkingOut = true;
+    try {
+      final total = _basketTotal;
+      if (!widget.economy.canAfford(total)) {
+        setState(() {
+          _feedback = 'Not enough coins! Need $total coins.';
+        });
+        return;
+      }
+
+      var newSlotsNeeded = 0;
+      for (final entry in _basket.entries) {
+        final item = widget.itemRegistry.itemById(entry.key);
+        if (item == null || !item.isBuyable) {
+          setState(() => _feedback = 'Item unavailable.');
+          return;
+        }
+        final owned = widget.inventory.quantityOf(entry.key);
+        if (owned == 0) {
+          newSlotsNeeded++;
+        }
+        if (owned + entry.value > item.stackLimit) {
+          setState(() => _feedback = '${item.name} exceeds bag stack limit.');
+          return;
+        }
+      }
+      if (newSlotsNeeded > widget.inventory.freeSlotCount) {
+        setState(() => _feedback = 'Not enough space in your Bag!');
+        return;
+      }
+
+      final pay = widget.economy.removeCoins(total);
+      if (pay.result != EconomyResult.success) {
+        setState(() => _feedback = 'Payment failed.');
+        return;
+      }
+
+      final purchased = Map<String, int>.from(_basket);
+      for (final entry in purchased.entries) {
+        final def = widget.itemRegistry.itemById(entry.key);
+        widget.inventory.add(entry.key, entry.value, def);
+        widget.onPurchased(entry.key, entry.value);
+      }
+      setState(() {
+        _basket.clear();
+        _feedback = 'Checked out! Items added to your Bag.';
+      });
+    } finally {
+      _checkingOut = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Town Supermarket'),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: widget.onClose,
+        ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: AppTheme.cozyCard(radius: 16),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.monetization_on,
+                  color: CozyPalette.honeyGold,
+                  size: 18,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${widget.economy.coins}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: CozyPalette.inkDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 50,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                children: [
+                  _aisleChip(SupermarketAisle.feedAndSupplies, 'Feed & Gear'),
+                  _aisleChip(SupermarketAisle.seeds, 'Seeds'),
+                  _aisleChip(SupermarketAisle.ingredients, 'Kitchen'),
+                  _aisleChip(SupermarketAisle.toolsAndLand, 'Upgrades'),
+                ],
+              ),
+            ),
+            if (_feedback != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(8),
+                  decoration: AppTheme.cozyCard(radius: 10),
+                  child: Text(
+                    _feedback!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: CozyPalette.inkDark,
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: _aisle == SupermarketAisle.toolsAndLand
+                  ? _buildUpgradesList()
+                  : _buildShelfList(),
+            ),
+            if (_basket.isNotEmpty) _buildBasketFooter(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _aisleChip(SupermarketAisle aisle, String label) {
+    final selected = _aisle == aisle;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => setState(() => _aisle = aisle),
+      ),
+    );
+  }
+
+  Widget _buildShelfList() {
+    final ids = _aisleItems[_aisle] ?? const <String>[];
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: ids.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = widget.itemRegistry.itemById(ids[index]);
+        if (item == null) return const SizedBox.shrink();
+        final inBasket = _basket[item.id] ?? 0;
+        final owned = widget.inventory.quantityOf(item.id);
+        final price = item.buyValue ?? 0;
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: AppTheme.cozyCard(radius: 12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: item.iconColor,
+                child: const Icon(
+                  Icons.shopping_bag_outlined,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: CozyPalette.inkDark,
+                      ),
+                    ),
+                    Text(
+                      '${item.description} (Owned: $owned)',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: CozyPalette.inkMuted,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '$price coins',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: CozyPalette.honeyGold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (inBasket == 0)
+                ElevatedButton(
+                  onPressed: () => _addToBasket(item.id),
+                  child: const Text('Add'),
+                )
+              else
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.remove_circle_outline, size: 20),
+                      onPressed: () => _updateBasketQty(item.id, -1),
+                    ),
+                    Text(
+                      '$inBasket',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle_outline, size: 20),
+                      onPressed: () => _updateBasketQty(item.id, 1),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildUpgradesList() {
+    final landCost = widget.unlockedPlotTier == 1 ? 150 : 300;
+    final hoeCost = widget.hoeTier == 1 ? 100 : 220;
+    final waterCost = widget.wateringTier == 1 ? 100 : 220;
+
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        _upgradeCard(
+          title: 'Expand Farmland (Tier ${widget.unlockedPlotTier}/3)',
+          subtitle: widget.unlockedPlotTier >= 3
+              ? 'All 36 farm plots are unlocked!'
+              : 'Unlock 6 additional fertile plots on the South Meadow.',
+          cost: widget.unlockedPlotTier >= 3 ? null : landCost,
+          onPressed: () {
+            final res = widget.onExpandFarmLand();
+            setState(() => _feedback = res.message);
+          },
+        ),
+        const SizedBox(height: 10),
+        _upgradeCard(
+          title: 'Upgrade Hoe (Tier ${widget.hoeTier}/3)',
+          subtitle: widget.hoeTier >= 3
+              ? 'Maximum tier! Tills up to 5 plots at once.'
+              : 'Till multiple adjacent soil plots in a single swing.',
+          cost: widget.hoeTier >= 3 ? null : hoeCost,
+          onPressed: () {
+            final res = widget.onUpgradeHoe();
+            setState(() => _feedback = res.message);
+          },
+        ),
+        const SizedBox(height: 10),
+        _upgradeCard(
+          title: 'Upgrade Watering Can (Tier ${widget.wateringTier}/3)',
+          subtitle: widget.wateringTier >= 3
+              ? 'Maximum tier! Waters wide crop clusters.'
+              : 'Water adjacent planted crops in one pour.',
+          cost: widget.wateringTier >= 3 ? null : waterCost,
+          onPressed: () {
+            final res = widget.onUpgradeWateringCan();
+            setState(() => _feedback = res.message);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _upgradeCard({
+    required String title,
+    required String subtitle,
+    required int? cost,
+    required VoidCallback onPressed,
+  }) {
+    final canAfford = cost != null && widget.economy.canAfford(cost);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: AppTheme.cozyCard(radius: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.inkDark,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: CozyPalette.inkMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (cost == null)
+            const Chip(label: Text('Max'))
+          else
+            ElevatedButton(
+              onPressed: canAfford ? onPressed : null,
+              child: Text('$cost c'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBasketFooter() {
+    final total = _basketTotal;
+    final affordable = widget.economy.canAfford(total);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: const BoxDecoration(
+        color: CozyPalette.cardCream,
+        border: Border(top: BorderSide(color: CozyPalette.sandBorder)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Basket: $_basketCount item(s)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.inkDark,
+                  ),
+                ),
+                Text(
+                  'Total: $total coins',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: affordable
+                        ? CozyPalette.forestGreen
+                        : CozyPalette.terracotta,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _basket.clear()),
+            child: const Text('Clear'),
+          ),
+          const SizedBox(width: 6),
+          ElevatedButton.icon(
+            onPressed: affordable ? _checkout : null,
+            icon: const Icon(Icons.shopping_cart_checkout, size: 18),
+            label: const Text('Checkout'),
+          ),
+        ],
+      ),
+    );
+  }
+}

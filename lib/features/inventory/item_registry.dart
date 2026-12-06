@@ -426,17 +426,45 @@ ItemRegistry createDefaultItemRegistry() {
     ),
   );
 
-  // === ANIMAL PRODUCTS ===
+  // === ANIMAL FEED & PRODUCTS ===
+  registry.register(
+    Item(
+      id: 'animal_feed',
+      name: 'Animal Feed',
+      description: 'Nutritious grain and hay blend for all farm animals.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFE6BE53),
+      buyValue: 6,
+      sellValue: 3,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
   registry.register(
     Item(
       id: 'animal_product_egg',
       name: 'Fresh Egg',
-      description: 'A warm farm-fresh egg laid by a happy chicken.',
+      description: 'A warm farm-fresh egg laid by a happy hen.',
       category: ItemCategory.food,
       stackLimit: 99,
       iconColor: const Color(0xFFFFF3CD),
       buyValue: 30,
       sellValue: 25,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'animal_product_duck_egg',
+      name: 'Duck Egg',
+      description: 'A rich, creamy duck egg from the duck pond.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFD7EEF5),
+      buyValue: 36,
+      sellValue: 28,
       isSellable: true,
       isBuyable: false,
     ),
@@ -457,6 +485,20 @@ ItemRegistry createDefaultItemRegistry() {
   );
   registry.register(
     Item(
+      id: 'animal_product_goat_milk',
+      name: 'Goat Milk',
+      description: 'Wholesome goat milk prized by town bakers.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFFF8E1),
+      buyValue: 58,
+      sellValue: 48,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
       id: 'animal_product_wool',
       name: 'Soft Wool',
       description: 'Fluffy, clean wool sheared from a cozy sheep.',
@@ -465,6 +507,20 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFFF3EFE6),
       buyValue: 65,
       sellValue: 55,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'animal_product_rabbit_wool',
+      name: 'Angora Wool',
+      description: 'Silky soft fur brushed from a happy farm rabbit.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFCE4EC),
+      buyValue: 54,
+      sellValue: 42,
       isSellable: true,
       isBuyable: false,
     ),
@@ -644,5 +700,185 @@ ItemRegistry createDefaultItemRegistry() {
     ),
   );
 
+  // === SUPERMARKET & FARM SUPPLIES ===
+  registry.register(
+    Item(
+      id: 'animal_feed',
+      name: 'Animal Feed',
+      description: 'Nutritious grain and hay blend for all farm animals.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFD4A017),
+      buyValue: 4,
+      sellValue: 2,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fishing_bait',
+      name: 'Fishing Bait',
+      description: 'Fresh pond bait that helps attract eager fish.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFF26A69A),
+      buyValue: 6,
+      sellValue: 3,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'fishing_lure',
+      name: 'Lake Lure',
+      description: 'Shiny spinner lure for catching rare lake fish.',
+      category: ItemCategory.tool,
+      stackLimit: 20,
+      iconColor: const Color(0xFF00ACC1),
+      buyValue: 18,
+      sellValue: 9,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'cooking_flour',
+      name: 'Baking Flour',
+      description: 'Fine milled flour for cozy home recipes.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFEFEBE9),
+      buyValue: 6,
+      sellValue: 3,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'cooking_sugar',
+      name: 'Sweet Sugar',
+      description: 'Cane sugar used in pies and sweet treats.',
+      category: ItemCategory.material,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFFF3E0),
+      buyValue: 8,
+      sellValue: 4,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'cooking_butter',
+      name: 'Farm Butter',
+      description: 'Creamy churned butter for cooking and baking.',
+      category: ItemCategory.food,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFFEE58),
+      buyValue: 10,
+      sellValue: 5,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'household_soap',
+      name: 'Herbal Soap',
+      description: 'Fresh lavender soap bar for a tidy farmhouse.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFFBA68C8),
+      buyValue: 12,
+      sellValue: 6,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'household_candle',
+      name: 'Beeswax Candle',
+      description: 'Warm glowing candle for cozy evenings indoors.',
+      category: ItemCategory.crafting,
+      stackLimit: 99,
+      iconColor: const Color(0xFFFFB74D),
+      buyValue: 14,
+      sellValue: 7,
+      isSellable: true,
+      isBuyable: true,
+    ),
+  );
+
+  // === RESTAURANT MEALS ===
+  registry.register(
+    Item(
+      id: 'meal_pancakes',
+      name: 'Berry Pancakes',
+      description:
+          'Fluffy pancakes topped with sweet town berries (+35 Energy).',
+      category: ItemCategory.food,
+      stackLimit: 20,
+      iconColor: const Color(0xFFE57373),
+      buyValue: 24,
+      sellValue: 12,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'meal_fish_platter',
+      name: 'Lake Fish Platter',
+      description: 'Crispy grilled lake fish with herbs (+45 Energy).',
+      category: ItemCategory.food,
+      stackLimit: 20,
+      iconColor: const Color(0xFF4DB6AC),
+      buyValue: 36,
+      sellValue: 18,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+  registry.register(
+    Item(
+      id: 'meal_cheese_toast',
+      name: 'Herb Cheese Toast',
+      description:
+          'Toasted farmhouse bread with warm melted cheese (+25 Energy).',
+      category: ItemCategory.food,
+      stackLimit: 20,
+      iconColor: const Color(0xFFFFD54F),
+      buyValue: 20,
+      sellValue: 10,
+      isSellable: true,
+      isBuyable: false,
+    ),
+  );
+
   return registry;
+}
+
+/// Returns how much energy eating [itemId] restores, or 0 if not edible.
+int energyRestoreForItem(String itemId) {
+  return switch (itemId) {
+    'food_bread' => 25,
+    'food_apple' => 15,
+    'animal_product_milk' => 20,
+    'animal_product_goat_milk' => 22,
+    'vegetable_soup' => 30,
+    'berry_pie' => 40,
+    'tomato_salad' => 22,
+    'roasted_vegetables' => 32,
+    'fresh_fish_meal' => 45,
+    'meal_pancakes' => 35,
+    'meal_fish_platter' => 45,
+    'meal_cheese_toast' => 25,
+    'cooking_butter' => 10,
+    _ => 0,
+  };
 }

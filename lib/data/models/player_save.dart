@@ -5,7 +5,8 @@ import 'package:my_little_town/features/character_customization/character_appear
 /// Versioned player save model for My Little Town: Pixel Days.
 ///
 /// Supports schema versions 1 through [PlayerSave.currentSchemaVersion]
-/// (v3 adds character appearance and in-game clock persistence).
+/// (v4 adds farm storage, bank balance, farm stage, plot/tool tiers, tutorial,
+/// and hired worker persistence).
 class PlayerSave {
   const PlayerSave({
     this.schemaVersion = kPlayerSaveSchemaVersion,
@@ -18,6 +19,14 @@ class PlayerSave {
     this.gameTimeDay = 1,
     this.gameTimeSeconds = 6 * 60 * 60,
     this.inventory = const <String, int>{},
+    this.farmStorage = const <String, int>{},
+    this.bankCoins = 0,
+    this.farmStage = 1,
+    this.unlockedPlotTier = 1,
+    this.hoeTier = 1,
+    this.wateringTier = 1,
+    this.tutorialCompleted = false,
+    this.workers = const <Map<String, dynamic>>[],
     this.farmPlots = const <Map<String, dynamic>>[],
     this.npcFriendships = const <Map<String, dynamic>>[],
     this.animalStates = const <Map<String, dynamic>>[],
@@ -44,6 +53,14 @@ class PlayerSave {
   final int gameTimeDay;
   final int gameTimeSeconds;
   final Map<String, int> inventory;
+  final Map<String, int> farmStorage;
+  final int bankCoins;
+  final int farmStage;
+  final int unlockedPlotTier;
+  final int hoeTier;
+  final int wateringTier;
+  final bool tutorialCompleted;
+  final List<Map<String, dynamic>> workers;
   final List<Map<String, dynamic>> farmPlots;
   final List<Map<String, dynamic>> npcFriendships;
   final List<Map<String, dynamic>> animalStates;
@@ -93,6 +110,14 @@ class PlayerSave {
       gameTimeDay: _readInt(json, 'gameTimeDay') ?? 1,
       gameTimeSeconds: _readInt(json, 'gameTimeSeconds') ?? 6 * 60 * 60,
       inventory: _readStringIntMap(json, 'inventory'),
+      farmStorage: _readStringIntMap(json, 'farmStorage'),
+      bankCoins: _readInt(json, 'bankCoins') ?? 0,
+      farmStage: (_readInt(json, 'farmStage') ?? 1).clamp(1, 4),
+      unlockedPlotTier: (_readInt(json, 'unlockedPlotTier') ?? 1).clamp(1, 3),
+      hoeTier: (_readInt(json, 'hoeTier') ?? 1).clamp(1, 3),
+      wateringTier: (_readInt(json, 'wateringTier') ?? 1).clamp(1, 3),
+      tutorialCompleted: json['tutorialCompleted'] as bool? ?? false,
+      workers: _readPlotList(json, 'workers'),
       farmPlots: _readPlotList(json, 'farmPlots'),
       npcFriendships: _readPlotList(json, 'npcFriendships'),
       animalStates: _readPlotList(json, 'animalStates'),
@@ -120,6 +145,14 @@ class PlayerSave {
       'gameTimeDay': gameTimeDay,
       'gameTimeSeconds': gameTimeSeconds,
       'inventory': inventory,
+      'farmStorage': farmStorage,
+      'bankCoins': bankCoins,
+      'farmStage': farmStage,
+      'unlockedPlotTier': unlockedPlotTier,
+      'hoeTier': hoeTier,
+      'wateringTier': wateringTier,
+      'tutorialCompleted': tutorialCompleted,
+      'workers': workers,
       'farmPlots': farmPlots,
       'npcFriendships': npcFriendships,
       'animalStates': animalStates,
@@ -147,6 +180,14 @@ class PlayerSave {
     int? gameTimeDay,
     int? gameTimeSeconds,
     Map<String, int>? inventory,
+    Map<String, int>? farmStorage,
+    int? bankCoins,
+    int? farmStage,
+    int? unlockedPlotTier,
+    int? hoeTier,
+    int? wateringTier,
+    bool? tutorialCompleted,
+    List<Map<String, dynamic>>? workers,
     List<Map<String, dynamic>>? farmPlots,
     List<Map<String, dynamic>>? npcFriendships,
     List<Map<String, dynamic>>? animalStates,
@@ -170,6 +211,14 @@ class PlayerSave {
       gameTimeDay: gameTimeDay ?? this.gameTimeDay,
       gameTimeSeconds: gameTimeSeconds ?? this.gameTimeSeconds,
       inventory: inventory ?? this.inventory,
+      farmStorage: farmStorage ?? this.farmStorage,
+      bankCoins: bankCoins ?? this.bankCoins,
+      farmStage: farmStage ?? this.farmStage,
+      unlockedPlotTier: unlockedPlotTier ?? this.unlockedPlotTier,
+      hoeTier: hoeTier ?? this.hoeTier,
+      wateringTier: wateringTier ?? this.wateringTier,
+      tutorialCompleted: tutorialCompleted ?? this.tutorialCompleted,
+      workers: workers ?? this.workers,
       farmPlots: farmPlots ?? this.farmPlots,
       npcFriendships: npcFriendships ?? this.npcFriendships,
       animalStates: animalStates ?? this.animalStates,

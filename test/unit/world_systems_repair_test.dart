@@ -16,7 +16,7 @@ void main() {
         world.initialize();
 
         final enclosures = world.animalsFeature.enclosures.all;
-        expect(enclosures.length, 3);
+        expect(enclosures.length, 6);
 
         // Verify enclosures do not overlap one another or farm plots.
         for (int i = 0; i < enclosures.length; i++) {

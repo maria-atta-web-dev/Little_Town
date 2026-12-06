@@ -23,19 +23,42 @@ class PlayerMovementController {
   /// Solid collision rectangles in world space.
   final List<ui.Rect> solids = <ui.Rect>[];
 
+  static const double _accelTimeSeconds = 0.14;
+  static const double _decelTimeSeconds = 0.12;
+
   /// Applies [input] movement for [dt] seconds, resolving collisions against
   /// [solids] and clamping to [worldBounds].
   void applyInput(MovementInput input, double dt) {
-    final speed = input.isRunning ? _config.runSpeed : _config.walkSpeed;
+    final maxSpeed = input.isRunning ? _config.runSpeed : _config.walkSpeed;
 
     if (input.isMoving && input.direction != null) {
+      final rawLen = input.direction!.length;
+      final magnitude = rawLen.clamp(0.0, 1.0);
       final dir = input.direction!.clone()..normalize();
-      velocity.setFrom(dir);
-      velocity.scale(speed);
+      final targetVelocity = dir..scale(maxSpeed * magnitude);
+      final blend = dt <= 0 ? 1.0 : (dt / _accelTimeSeconds).clamp(0.0, 1.0);
+      velocity.x += (targetVelocity.x - velocity.x) * blend;
+      velocity.y += (targetVelocity.y - velocity.y) * blend;
     } else {
       velocity.setZero();
     }
 
+    final movement = velocity.clone()..scale(dt);
+    _attemptMove(movement);
+  }
+
+  /// Smoothly decelerates remaining player velocity when joystick is released.
+  void decelerate(double dt) {
+    if (velocity.length2 <= 1.0) {
+      velocity.setZero();
+      return;
+    }
+    final blend = dt <= 0 ? 1.0 : (dt / _decelTimeSeconds).clamp(0.0, 1.0);
+    velocity.scale(1.0 - blend);
+    if (velocity.length2 <= 4.0) {
+      velocity.setZero();
+      return;
+    }
     final movement = velocity.clone()..scale(dt);
     _attemptMove(movement);
   }

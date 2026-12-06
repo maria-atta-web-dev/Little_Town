@@ -25,4 +25,4 @@ const String kCloudGameSavesCollection = 'gameSaves';
 const String kCloudSaveDocumentId = 'main';
 
 /// Current player save schema version implemented by this release.
-const int kPlayerSaveSchemaVersion = 3;
+const int kPlayerSaveSchemaVersion = 4;

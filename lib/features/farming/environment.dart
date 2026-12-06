@@ -14,7 +14,7 @@ class WorldObject extends PositionComponent {
     this.isSolid = true,
     this.interactionLabel,
     int? priority,
-  }) : _solidHitbox = solidHitbox,
+  }) : solidHitboxOverride = solidHitbox,
        super(
          position: vector_math.Vector2(hitbox.left, hitbox.top),
          size: vector_math.Vector2(hitbox.width, hitbox.height),
@@ -24,32 +24,50 @@ class WorldObject extends PositionComponent {
   final String id;
   final bool isSolid;
   final String? interactionLabel;
-  final ui.Rect? _solidHitbox;
+  final ui.Rect? solidHitboxOverride;
 
   ui.Rect get hitbox =>
       ui.Rect.fromLTWH(position.x, position.y, size.x, size.y);
 
   /// Solid collision rectangle(s) in world space.
   List<ui.Rect> get solidHitboxes =>
-      isSolid ? <ui.Rect>[_solidHitbox ?? hitbox] : const <ui.Rect>[];
+      isSolid ? <ui.Rect>[solidHitboxOverride ?? hitbox] : const <ui.Rect>[];
 }
 
 /// Renders a stylized 2.5D farmhouse with warm stone plinth, porch steps,
-/// flower boxes, shingled roof, and dusk/night lit windows.
+/// flower boxes, shingled roof, personalized wooden signboard, and lit windows.
 class FarmhouseComponent extends WorldObject {
-  FarmhouseComponent({required super.hitbox, this.isNightProvider})
-    : super(
-        id: 'farmhouse',
-        interactionLabel: 'Farmhouse',
-        solidHitbox: ui.Rect.fromLTWH(
-          hitbox.left + 4,
-          hitbox.top + hitbox.height * 0.38,
-          hitbox.width - 8,
-          hitbox.height * 0.62,
-        ),
-      );
+  FarmhouseComponent({
+    required super.hitbox,
+    this.isNightProvider,
+    String ownerName = 'Farmer',
+  }) : _ownerName = ownerName.trim().isEmpty ? 'Farmer' : ownerName.trim(),
+       super(
+         id: 'farmhouse',
+         interactionLabel: 'Farmhouse',
+         solidHitbox: ui.Rect.fromLTWH(
+           hitbox.left + 4,
+           hitbox.top + hitbox.height * 0.38,
+           hitbox.width - 8,
+           hitbox.height * 0.62,
+         ),
+       );
 
   final bool Function()? isNightProvider;
+  String _ownerName;
+  ui.Paragraph? _signParagraph;
+  String? _cachedSignText;
+
+  String get ownerName => _ownerName;
+  set ownerName(String value) {
+    final trimmed = value.trim();
+    final next = trimmed.isEmpty ? 'Farmer' : trimmed;
+    if (next == _ownerName) return;
+    _ownerName = next;
+    _signParagraph = null;
+  }
+
+  String get signboardTitle => "$_ownerName's\nFarmhouse";
 
   static final ui.Paint _shadowPaint = ui.Paint()
     ..color = const ui.Color(0x38000000);
@@ -204,6 +222,49 @@ class FarmhouseComponent extends WorldObject {
         _blossomPaint,
       );
     }
+
+    _drawSignboard(canvas, w, h);
+  }
+
+  void _drawSignboard(ui.Canvas canvas, double w, double h) {
+    final signText = signboardTitle;
+    if (_signParagraph == null || _cachedSignText != signText) {
+      _cachedSignText = signText;
+      final builder =
+          ui.ParagraphBuilder(
+              ui.ParagraphStyle(
+                textAlign: ui.TextAlign.center,
+                fontSize: 6.2,
+                fontWeight: ui.FontWeight.w700,
+                height: 1.05,
+              ),
+            )
+            ..pushStyle(ui.TextStyle(color: const ui.Color(0xFF3E2723)))
+            ..addText(signText);
+      _signParagraph = builder.build()
+        ..layout(const ui.ParagraphConstraints(width: 44));
+    }
+
+    final boardRect = ui.Rect.fromLTWH(w * 0.68, h * 0.80, 46, 17);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(boardRect.center.dx - 2.2, boardRect.bottom - 1, 4.4, 9),
+      _trimPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(boardRect, const ui.Radius.circular(2.5)),
+      _trimPaint,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        boardRect.deflate(1.5),
+        const ui.Radius.circular(1.8),
+      ),
+      _wallPaint,
+    );
+    canvas.drawParagraph(
+      _signParagraph!,
+      ui.Offset(boardRect.left + 1, boardRect.top + 1.5),
+    );
   }
 }
 
@@ -1368,6 +1429,311 @@ class CommunityGardenComponent extends WorldObject {
   }
 }
 
+/// Renders a colorful open-air Market Stall for selling farm goods.
+class MarketStallComponent extends WorldObject {
+  MarketStallComponent({required super.hitbox})
+    : super(
+        id: 'market_stall',
+        isSolid: true,
+        interactionLabel: 'Market Stall',
+        solidHitbox: ui.Rect.fromLTWH(
+          hitbox.left + 4,
+          hitbox.top + hitbox.height * 0.42,
+          hitbox.width - 8,
+          hitbox.height * 0.58,
+        ),
+      );
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x30000000);
+  static final ui.Paint _woodPaint = ui.Paint()
+    ..color = const ui.Color(0xFF7D5438);
+  static final ui.Paint _counterPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9C6D49);
+  static final ui.Paint _awningRed = ui.Paint()
+    ..color = const ui.Color(0xFFC84B31);
+  static final ui.Paint _awningCream = ui.Paint()
+    ..color = const ui.Color(0xFFF9F1DC);
+  static final ui.Paint _producePaint = ui.Paint();
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.84, w - 4, h * 0.22),
+      _shadowPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(8, h * 0.34, 5, h * 0.62), _woodPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(w - 13, h * 0.34, 5, h * 0.62),
+      _woodPaint,
+    );
+    final counter = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(4, h * 0.56, w - 8, h * 0.42),
+      const ui.Radius.circular(2),
+    );
+    canvas.drawRRect(counter, _counterPaint);
+    canvas.drawRRect(counter, _outlinePaint);
+
+    // Produce baskets on the counter
+    const colors = [
+      ui.Color(0xFFE53935),
+      ui.Color(0xFFFFA726),
+      ui.Color(0xFF66BB6A),
+      ui.Color(0xFFFFD54F),
+    ];
+    for (int i = 0; i < 4; i++) {
+      _producePaint.color = colors[i];
+      canvas.drawCircle(
+        ui.Offset(15 + i * ((w - 30) / 3), h * 0.63),
+        4.5,
+        _producePaint,
+      );
+    }
+
+    // Striped market awning
+    const stripes = 6;
+    final sw = w / stripes;
+    for (int i = 0; i < stripes; i++) {
+      canvas.drawRect(
+        ui.Rect.fromLTWH(i * sw, 2, sw + 0.5, h * 0.38),
+        i.isEven ? _awningRed : _awningCream,
+      );
+    }
+    canvas.drawRect(ui.Rect.fromLTWH(0, 2, w, h * 0.38), _outlinePaint);
+  }
+}
+
+/// Parameterized 2.5D District 3 commercial/civic building with signboard & emblem.
+class DistrictBuildingComponent extends WorldObject {
+  DistrictBuildingComponent({
+    required super.id,
+    required super.hitbox,
+    required this.signTitle,
+    required this.roofColor,
+    required this.wallColor,
+    required this.accentColor,
+    required this.emblemKind,
+    this.isNightProvider,
+  }) : super(
+         interactionLabel: signTitle,
+         solidHitbox: ui.Rect.fromLTWH(
+           hitbox.left + 4,
+           hitbox.top + hitbox.height * 0.34,
+           hitbox.width - 8,
+           hitbox.height * 0.66,
+         ),
+       );
+
+  final String signTitle;
+  final ui.Color roofColor;
+  final ui.Color wallColor;
+  final ui.Color accentColor;
+  final String emblemKind;
+  final bool Function()? isNightProvider;
+
+  ui.Paragraph? _signParagraph;
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x36000000);
+  static final ui.Paint _paint = ui.Paint();
+  static final ui.Paint _doorPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+  static final ui.Paint _winPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9BE0F8);
+  static final ui.Paint _winLitPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFE082);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.1;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    final isNight = isNightProvider?.call() ?? false;
+
+    canvas.drawOval(
+      ui.Rect.fromLTWH(2, h * 0.87, w - 4, h * 0.17),
+      _shadowPaint,
+    );
+
+    final wall = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(4, h * 0.32, w - 8, h * 0.68),
+      const ui.Radius.circular(2.5),
+    );
+    _paint.color = wallColor;
+    canvas.drawRRect(wall, _paint);
+    canvas.drawRRect(wall, _outlinePaint);
+
+    // Roof / cornice
+    final roof = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(0, 4, w, h * 0.32),
+      const ui.Radius.circular(3),
+    );
+    _paint.color = roofColor;
+    canvas.drawRRect(roof, _paint);
+    canvas.drawRRect(roof, _outlinePaint);
+
+    // Accent trim band
+    _paint.color = accentColor;
+    canvas.drawRect(ui.Rect.fromLTWH(4, h * 0.31, w - 8, 5), _paint);
+
+    // Door
+    final door = ui.Rect.fromCenter(
+      center: ui.Offset(w * 0.5, h * 0.82),
+      width: w * 0.22,
+      height: h * 0.34,
+    );
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(door, const ui.Radius.circular(2)),
+      _doorPaint,
+    );
+
+    // Windows
+    for (final wx in [w * 0.20, w * 0.80]) {
+      final win = ui.Rect.fromCenter(
+        center: ui.Offset(wx, h * 0.62),
+        width: w * 0.18,
+        height: h * 0.22,
+      );
+      canvas.drawRect(win, isNight ? _winLitPaint : _winPaint);
+      canvas.drawRect(win, _outlinePaint);
+    }
+
+    // Emblem badge on roof (cross for clinic, coin for bank, etc.)
+    if (emblemKind == 'cross') {
+      _paint.color = const ui.Color(0xFFD32F2F);
+      canvas.drawRect(
+        ui.Rect.fromCenter(
+          center: ui.Offset(w * 0.84, h * 0.18),
+          width: 10,
+          height: 3.5,
+        ),
+        _paint,
+      );
+      canvas.drawRect(
+        ui.Rect.fromCenter(
+          center: ui.Offset(w * 0.84, h * 0.18),
+          width: 3.5,
+          height: 10,
+        ),
+        _paint,
+      );
+    } else if (emblemKind == 'coin') {
+      _paint.color = const ui.Color(0xFFFFD54F);
+      canvas.drawCircle(ui.Offset(w * 0.84, h * 0.18), 5.5, _paint);
+    } else if (emblemKind == 'shield') {
+      _paint.color = const ui.Color(0xFFFFD54F);
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromCenter(
+            center: ui.Offset(w * 0.84, h * 0.18),
+            width: 9,
+            height: 10,
+          ),
+          const ui.Radius.circular(2),
+        ),
+        _paint,
+      );
+    }
+
+    // Signboard
+    final signRect = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromCenter(
+        center: ui.Offset(w * 0.5, h * 0.20),
+        width: w * 0.58,
+        height: 15,
+      ),
+      const ui.Radius.circular(2.5),
+    );
+    _paint.color = const ui.Color(0xFFFFF8E6);
+    canvas.drawRRect(signRect, _paint);
+    canvas.drawRRect(signRect, _outlinePaint);
+
+    _signParagraph ??=
+        (ui.ParagraphBuilder(
+                ui.ParagraphStyle(
+                  textAlign: ui.TextAlign.center,
+                  fontSize: 6.2,
+                  fontWeight: ui.FontWeight.w700,
+                ),
+              )
+              ..pushStyle(ui.TextStyle(color: const ui.Color(0xFF2B2118)))
+              ..addText(signTitle))
+            .build()
+          ..layout(ui.ParagraphConstraints(width: w * 0.54));
+    canvas.drawParagraph(_signParagraph!, ui.Offset(w * 0.23, h * 0.15));
+  }
+}
+
+/// Renders a wooden Farm Storage Chest outside the farmhouse/barn.
+class StorageChestComponent extends WorldObject {
+  StorageChestComponent({required super.hitbox})
+    : super(
+        id: 'farm_storage_chest',
+        isSolid: true,
+        interactionLabel: 'Farm Storage',
+      );
+
+  static final ui.Paint _shadowPaint = ui.Paint()
+    ..color = const ui.Color(0x32000000);
+  static final ui.Paint _woodPaint = ui.Paint()
+    ..color = const ui.Color(0xFF7B4F2E);
+  static final ui.Paint _lidPaint = ui.Paint()
+    ..color = const ui.Color(0xFF9C6942);
+  static final ui.Paint _bandPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4E342E);
+  static final ui.Paint _latchPaint = ui.Paint()
+    ..color = const ui.Color(0xFFFFD54F);
+  static final ui.Paint _outlinePaint = ui.Paint()
+    ..color = const ui.Color(0xFF2B2118)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+
+  @override
+  void render(ui.Canvas canvas) {
+    super.render(canvas);
+    final w = size.x;
+    final h = size.y;
+    canvas.drawOval(
+      ui.Rect.fromLTWH(1, h * 0.78, w - 2, h * 0.28),
+      _shadowPaint,
+    );
+    final body = ui.RRect.fromRectAndRadius(
+      ui.Rect.fromLTWH(1, h * 0.25, w - 2, h * 0.70),
+      const ui.Radius.circular(2.5),
+    );
+    canvas.drawRRect(body, _woodPaint);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(0.5, 1, w - 1, h * 0.38),
+        const ui.Radius.circular(2.5),
+      ),
+      _lidPaint,
+    );
+    canvas.drawRect(ui.Rect.fromLTWH(4, 2, 2.5, h * 0.86), _bandPaint);
+    canvas.drawRect(ui.Rect.fromLTWH(w - 6.5, 2, 2.5, h * 0.86), _bandPaint);
+    canvas.drawRect(
+      ui.Rect.fromCenter(
+        center: ui.Offset(w * 0.5, h * 0.44),
+        width: 4.5,
+        height: 4.5,
+      ),
+      _latchPaint,
+    );
+    canvas.drawRRect(body, _outlinePaint);
+  }
+}
+
 /// Manages all environment objects in the game world.
 class EnvironmentManager extends Component {
   EnvironmentManager({this.isNightProvider});
@@ -1384,7 +1750,13 @@ class EnvironmentManager extends Component {
   static const ui.Rect pondRect = ui.Rect.fromLTWH(542, 412, 120, 72);
   static const ui.Rect bridgeRect = ui.Rect.fromLTWH(584, 412, 36, 72);
 
+  FarmhouseComponent? _farmhouseComponent;
+
   List<WorldObject> get objects => List.unmodifiable(_objects);
+
+  void setFarmhouseOwnerName(String name) {
+    _farmhouseComponent?.ownerName = name;
+  }
 
   List<ui.Rect> get solidHitboxes {
     final result = <ui.Rect>[];
@@ -1408,6 +1780,16 @@ class EnvironmentManager extends Component {
     return null;
   }
 
+  WorldObject? objectOverlapping(ui.Rect rect, {String? id}) {
+    for (final obj in _objects) {
+      if (id != null && obj.id != id) continue;
+      if (obj.hitbox.inflate(16).overlaps(rect)) {
+        return obj;
+      }
+    }
+    return null;
+  }
+
   void addObject(WorldObject object) {
     _objects.add(object);
     add(object);
@@ -1420,6 +1802,7 @@ class EnvironmentManager extends Component {
     _addPaths();
     _addFarmFenceBorder();
     _addFarmhouse();
+    _addStorageChest();
     _addBarn();
     _addTrees();
     _addBushes();
@@ -1434,6 +1817,7 @@ class EnvironmentManager extends Component {
     _townInitialized = true;
     _addTownPaths();
     _addGeneralStore();
+    _addDistrict3Buildings();
     _addVillagerHouses();
     _addNoticeBoard();
     _addParkBench();
@@ -1442,12 +1826,95 @@ class EnvironmentManager extends Component {
     _addStreetLamps();
   }
 
-  void _addFarmhouse() {
+  void _addDistrict3Buildings() {
     addObject(
-      FarmhouseComponent(
-        hitbox: const ui.Rect.fromLTWH(180, 120, 150, 125),
+      DistrictBuildingComponent(
+        id: 'supermarket',
+        hitbox: const ui.Rect.fromLTWH(965, 118, 130, 92),
+        signTitle: 'SUPERMARKET',
+        roofColor: const ui.Color(0xFF2E7D5B),
+        wallColor: const ui.Color(0xFFFFF7E8),
+        accentColor: const ui.Color(0xFFFFB74D),
+        emblemKind: 'market',
         isNightProvider: isNightProvider,
       ),
+    );
+    addObject(
+      MarketStallComponent(hitbox: const ui.Rect.fromLTWH(1135, 148, 92, 62)),
+    );
+    addObject(
+      DistrictBuildingComponent(
+        id: 'restaurant',
+        hitbox: const ui.Rect.fromLTWH(1265, 122, 126, 88),
+        signTitle: 'BISTRO',
+        roofColor: const ui.Color(0xFFA63D2E),
+        wallColor: const ui.Color(0xFFFFF1DC),
+        accentColor: const ui.Color(0xFFD99A26),
+        emblemKind: 'bistro',
+        isNightProvider: isNightProvider,
+      ),
+    );
+    addObject(
+      DistrictBuildingComponent(
+        id: 'hiring_office',
+        hitbox: const ui.Rect.fromLTWH(965, 310, 110, 82),
+        signTitle: 'HIRING OFFICE',
+        roofColor: const ui.Color(0xFF5D6D47),
+        wallColor: const ui.Color(0xFFF4EFE4),
+        accentColor: const ui.Color(0xFF8D6E63),
+        emblemKind: 'board',
+        isNightProvider: isNightProvider,
+      ),
+    );
+    addObject(
+      DistrictBuildingComponent(
+        id: 'town_bank',
+        hitbox: const ui.Rect.fromLTWH(1142, 312, 108, 80),
+        signTitle: 'TOWN BANK',
+        roofColor: const ui.Color(0xFF7B6340),
+        wallColor: const ui.Color(0xFFF6F2E9),
+        accentColor: const ui.Color(0xFFD4A017),
+        emblemKind: 'coin',
+        isNightProvider: isNightProvider,
+      ),
+    );
+    addObject(
+      DistrictBuildingComponent(
+        id: 'town_hospital',
+        hitbox: const ui.Rect.fromLTWH(1278, 312, 116, 80),
+        signTitle: 'CLINIC',
+        roofColor: const ui.Color(0xFF428EA6),
+        wallColor: const ui.Color(0xFFFFFFFF),
+        accentColor: const ui.Color(0xFFE53935),
+        emblemKind: 'cross',
+        isNightProvider: isNightProvider,
+      ),
+    );
+    addObject(
+      DistrictBuildingComponent(
+        id: 'police_station',
+        hitbox: const ui.Rect.fromLTWH(1142, 476, 110, 80),
+        signTitle: 'POLICE',
+        roofColor: const ui.Color(0xFF335C81),
+        wallColor: const ui.Color(0xFFEFF3F8),
+        accentColor: const ui.Color(0xFFFFD54F),
+        emblemKind: 'shield',
+        isNightProvider: isNightProvider,
+      ),
+    );
+  }
+
+  void _addFarmhouse() {
+    _farmhouseComponent = FarmhouseComponent(
+      hitbox: const ui.Rect.fromLTWH(180, 120, 150, 125),
+      isNightProvider: isNightProvider,
+    );
+    addObject(_farmhouseComponent!);
+  }
+
+  void _addStorageChest() {
+    addObject(
+      StorageChestComponent(hitbox: const ui.Rect.fromLTWH(144, 220, 26, 22)),
     );
   }
 
@@ -1533,9 +2000,11 @@ class EnvironmentManager extends Component {
   void _addTownTrees() {
     const positions = <ui.Rect>[
       ui.Rect.fromLTWH(845, 60, 52, 70),
-      ui.Rect.fromLTWH(895, 195, 56, 74),
+      ui.Rect.fromLTWH(898, 282, 56, 74),
       ui.Rect.fromLTWH(855, 510, 52, 70),
       ui.Rect.fromLTWH(740, 650, 56, 74),
+      ui.Rect.fromLTWH(1408, 120, 54, 72),
+      ui.Rect.fromLTWH(1408, 430, 54, 72),
     ];
     for (final rect in positions) {
       addObject(TreeComponent(hitbox: rect));
@@ -1550,7 +2019,7 @@ class EnvironmentManager extends Component {
       ui.Rect.fromLTWH(160, 310, 30, 30),
       ui.Rect.fromLTWH(338, 228, 30, 30),
       ui.Rect.fromLTWH(502, 165, 30, 30),
-      ui.Rect.fromLTWH(526, 685, 30, 30),
+      ui.Rect.fromLTWH(542, 685, 30, 30),
     ];
     for (final rect in positions) {
       addObject(BushComponent(hitbox: rect));
@@ -1560,7 +2029,7 @@ class EnvironmentManager extends Component {
   void _addPaths() {
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(242, 245, 34, 226)));
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(242, 362, 294, 28)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(332, 362, 28, 410)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(332, 362, 28, 520)));
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(85, 390, 170, 22)));
   }
 
@@ -1569,7 +2038,14 @@ class EnvironmentManager extends Component {
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(516, 232, 246, 28)));
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(732, 205, 26, 55)));
     addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(645, 232, 24, 48)));
-    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(730, 232, 126, 28)));
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(730, 232, 680, 30)));
+    addObject(
+      PathComponent(hitbox: const ui.Rect.fromLTWH(1096, 232, 30, 370)),
+    );
+    addObject(PathComponent(hitbox: const ui.Rect.fromLTWH(960, 410, 446, 28)));
+    addObject(
+      PathComponent(hitbox: const ui.Rect.fromLTWH(1096, 574, 156, 28)),
+    );
   }
 
   void _addNoticeBoard() {
@@ -1615,6 +2091,10 @@ class EnvironmentManager extends Component {
       ui.Offset(604, 222),
       ui.Offset(736, 248),
       ui.Offset(652, 340),
+      ui.Offset(1078, 224),
+      ui.Offset(1246, 224),
+      ui.Offset(1092, 404),
+      ui.Offset(1260, 404),
     ]) {
       add(StreetLampComponent(position: pos, isNightProvider: isNightProvider));
     }
@@ -1649,7 +2129,7 @@ class EnvironmentManager extends Component {
     for (final stonePos in const [
       ui.Offset(338, 492),
       ui.Offset(518, 492),
-      ui.Offset(220, 682),
+      ui.Offset(172, 666),
     ]) {
       add(DecorativeStoneComponent(position: stonePos));
     }

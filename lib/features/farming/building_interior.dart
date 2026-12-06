@@ -4,7 +4,21 @@ import 'package:flame/components.dart';
 import 'package:vector_math/vector_math.dart' as vector_math;
 
 /// Type of interactive station inside a building interior.
-enum InteriorStationType { exitDoor, bed, stove, shopCounter, inspectProp }
+enum InteriorStationType {
+  exitDoor,
+  bed,
+  stove,
+  storage,
+  shopCounter,
+  supermarketShelf,
+  supermarketCheckout,
+  restaurantCounter,
+  hiringDesk,
+  bankCounter,
+  hospitalBed,
+  policeDesk,
+  inspectProp,
+}
 
 /// An interactive spot inside a building interior.
 class InteriorStation {
@@ -81,13 +95,22 @@ class BuildingInteriorRegistry {
   static const ui.Offset _sharedOrigin = ui.Offset(1400, 140);
   static const ui.Size _farmhouseSize = ui.Size(260, 210);
   static const ui.Size _storeSize = ui.Size(270, 210);
-  static const ui.Size _cottageSize = ui.Size(230, 190);
+
+  /// Formats the display title for [def], personalizing the player's farmhouse.
+  String titleFor(BuildingInteriorDef def, {String? playerName}) {
+    if (def.buildingId == 'farmhouse') {
+      final clean = (playerName ?? '').trim();
+      final owner = clean.isEmpty ? 'Farmer' : clean;
+      return "$owner's Farmhouse";
+    }
+    return def.title;
+  }
 
   void _registerDefaults() {
     const ox = 1400.0;
     const oy = 140.0;
 
-    // 1. Player's Farmhouse
+    // 1. Player's Farmhouse (the only enterable residential house)
     register(
       BuildingInteriorDef(
         buildingId: 'farmhouse',
@@ -119,6 +142,12 @@ class BuildingInteriorRegistry {
             hitbox: ui.Rect.fromLTWH(ox + 180, oy + 42, 64, 48),
           ),
           InteriorStation(
+            id: 'farmhouse_storage',
+            label: 'Open Farm Storage',
+            type: InteriorStationType.storage,
+            hitbox: ui.Rect.fromLTWH(ox + 96, oy + 68, 66, 48),
+          ),
+          InteriorStation(
             id: 'farmhouse_exit',
             label: 'Exit Outside',
             type: InteriorStationType.exitDoor,
@@ -128,7 +157,7 @@ class BuildingInteriorRegistry {
       ),
     );
 
-    // 2. General Store
+    // 2. General Store / Commercial Shop
     register(
       BuildingInteriorDef(
         buildingId: 'general_store',
@@ -163,110 +192,224 @@ class BuildingInteriorRegistry {
       ),
     );
 
-    // 3. Villager Cottages (6 distinct cozy interiors)
-    _registerVillagerCottage(
-      npcId: 'npc_mayor_mara',
-      title: "Mara's Cottage",
-      doorZone: const ui.Rect.fromLTWH(726, 194, 38, 24),
-      returnPos: vector_math.Vector2(745, 224),
-      rugColor: const ui.Color(0xFF9E4B3B),
-      propLabel: 'Inspect Mayor Ledger',
-      propMessage:
-          "Mara's tidy town ledger lists happy neighbors and fresh harvests.",
-    );
-    _registerVillagerCottage(
-      npcId: 'npc_farmer_tom',
-      title: "Tom's Cabin",
-      doorZone: const ui.Rect.fromLTWH(80, 378, 38, 24),
-      returnPos: vector_math.Vector2(99, 410),
-      rugColor: const ui.Color(0xFF5D7B4C),
-      propLabel: 'Read Farming Almanac',
-      propMessage:
-          "Tom's almanac reads: 'Water crops daily and keep troughs full!'",
-    );
-    _registerVillagerCottage(
-      npcId: 'npc_resident_luna',
-      title: "Luna's Home",
-      doorZone: const ui.Rect.fromLTWH(638, 332, 38, 24),
-      returnPos: vector_math.Vector2(657, 360),
-      rugColor: const ui.Color(0xFF7D5A8E),
-      propLabel: 'Admire Star Chart',
-      propMessage:
-          'Luna decorated her table with wildflowers and star sketches.',
-    );
-    _registerVillagerCottage(
-      npcId: 'npc_carpenter_sam',
-      title: "Sam's Workshop",
-      doorZone: const ui.Rect.fromLTWH(823, 368, 38, 24),
-      returnPos: vector_math.Vector2(842, 398),
-      rugColor: const ui.Color(0xFF4E6B8A),
-      propLabel: 'Inspect Woodworking Bench',
-      propMessage:
-          'Fresh cedar shavings and sturdy fence blueprints line the table.',
-    );
-    _registerVillagerCottage(
-      npcId: 'npc_gardener_elsa',
-      title: "Elsa's Cottage",
-      doorZone: const ui.Rect.fromLTWH(728, 526, 38, 24),
-      returnPos: vector_math.Vector2(747, 556),
-      rugColor: const ui.Color(0xFF528C63),
-      propLabel: 'Smell Dried Herbs',
-      propMessage:
-          'Bundles of lavender and mint make Elsa’s cottage smell lovely.',
-    );
-    _registerVillagerCottage(
-      npcId: 'npc_fisher_leo',
-      title: "Leo's Cabin",
-      doorZone: const ui.Rect.fromLTWH(573, 578, 38, 24),
-      returnPos: vector_math.Vector2(592, 608),
-      rugColor: const ui.Color(0xFF3E6F8E),
-      propLabel: 'Check Tackle Box',
-      propMessage:
-          'Shiny lures and a journal of pond catches rest on the table.',
-    );
-  }
-
-  void _registerVillagerCottage({
-    required String npcId,
-    required String title,
-    required ui.Rect doorZone,
-    required vector_math.Vector2 returnPos,
-    required ui.Color rugColor,
-    required String propLabel,
-    required String propMessage,
-  }) {
-    const ox = 1400.0;
-    const oy = 140.0;
+    // 3. Town Supermarket
     register(
       BuildingInteriorDef(
-        buildingId: 'house_$npcId',
-        title: title,
-        exteriorDoorZone: doorZone,
-        exteriorReturnPosition: returnPos,
+        buildingId: 'supermarket',
+        title: 'Supermarket',
+        exteriorDoorZone: const ui.Rect.fromLTWH(1007, 198, 46, 28),
+        exteriorReturnPosition: vector_math.Vector2(1030, 232),
         roomOrigin: _sharedOrigin,
-        roomSize: _cottageSize,
-        spawnPosition: vector_math.Vector2(ox + 115, oy + 152),
-        floorColor: const ui.Color(0xFFC4976A),
-        rugColor: rugColor,
-        wallColor: const ui.Color(0xFFF6ECE0),
+        roomSize: const ui.Size(290, 220),
+        spawnPosition: vector_math.Vector2(ox + 145, oy + 180),
+        floorColor: const ui.Color(0xFFE7DFD1),
+        rugColor: const ui.Color(0xFF3A7D5C),
+        wallColor: const ui.Color(0xFFF6F9F2),
         furnitureSolids: const <ui.Rect>[
-          ui.Rect.fromLTWH(ox + 20, oy + 46, 44, 56), // Bed
-          ui.Rect.fromLTWH(ox + 158, oy + 46, 52, 34), // Bookshelf / Desk
-          ui.Rect.fromLTWH(ox + 92, oy + 82, 46, 28), // Cozy Table
+          ui.Rect.fromLTWH(ox + 78, oy + 52, 134, 28), // Checkout counter
+          ui.Rect.fromLTWH(ox + 18, oy + 52, 40, 86), // Feed & Seed aisle
+          ui.Rect.fromLTWH(
+            ox + 232,
+            oy + 52,
+            40,
+            86,
+          ), // Kitchen & Supplies aisle
         ],
-        stations: <InteriorStation>[
+        stations: const <InteriorStation>[
           InteriorStation(
-            id: '${npcId}_prop',
-            label: propLabel,
-            type: InteriorStationType.inspectProp,
-            hitbox: const ui.Rect.fromLTWH(ox + 86, oy + 76, 62, 44),
-            message: propMessage,
+            id: 'supermarket_shelf_left',
+            label: 'Browse Farm & Feed Aisle',
+            type: InteriorStationType.supermarketShelf,
+            hitbox: ui.Rect.fromLTWH(ox + 14, oy + 48, 56, 94),
           ),
           InteriorStation(
-            id: '${npcId}_exit',
+            id: 'supermarket_shelf_right',
+            label: 'Browse Kitchen & Supply Aisle',
+            type: InteriorStationType.supermarketShelf,
+            hitbox: ui.Rect.fromLTWH(ox + 220, oy + 48, 56, 94),
+          ),
+          InteriorStation(
+            id: 'supermarket_checkout',
+            label: 'Supermarket Checkout',
+            type: InteriorStationType.supermarketCheckout,
+            hitbox: ui.Rect.fromLTWH(ox + 72, oy + 48, 146, 54),
+          ),
+          InteriorStation(
+            id: 'supermarket_exit',
             label: 'Exit Outside',
             type: InteriorStationType.exitDoor,
-            hitbox: const ui.Rect.fromLTWH(ox + 91, oy + 162, 48, 28),
+            hitbox: ui.Rect.fromLTWH(ox + 121, oy + 190, 48, 28),
+          ),
+        ],
+      ),
+    );
+
+    // 4. Town Restaurant / Cozy Bistro
+    register(
+      BuildingInteriorDef(
+        buildingId: 'restaurant',
+        title: 'Cozy Bistro',
+        exteriorDoorZone: const ui.Rect.fromLTWH(1305, 198, 46, 28),
+        exteriorReturnPosition: vector_math.Vector2(1328, 232),
+        roomOrigin: _sharedOrigin,
+        roomSize: const ui.Size(270, 210),
+        spawnPosition: vector_math.Vector2(ox + 135, oy + 172),
+        floorColor: const ui.Color(0xFFC89B6C),
+        rugColor: const ui.Color(0xFF9E4B3B),
+        wallColor: const ui.Color(0xFFFFF1DC),
+        furnitureSolids: const <ui.Rect>[
+          ui.Rect.fromLTWH(ox + 68, oy + 52, 134, 28), // Bistro counter
+          ui.Rect.fromLTWH(ox + 26, oy + 104, 48, 34), // Dining table left
+          ui.Rect.fromLTWH(ox + 196, oy + 104, 48, 34), // Dining table right
+        ],
+        stations: const <InteriorStation>[
+          InteriorStation(
+            id: 'restaurant_counter',
+            label: 'Order from Bistro Menu',
+            type: InteriorStationType.restaurantCounter,
+            hitbox: ui.Rect.fromLTWH(ox + 64, oy + 48, 142, 54),
+          ),
+          InteriorStation(
+            id: 'restaurant_exit',
+            label: 'Exit Outside',
+            type: InteriorStationType.exitDoor,
+            hitbox: ui.Rect.fromLTWH(ox + 111, oy + 182, 48, 28),
+          ),
+        ],
+      ),
+    );
+
+    // 5. Worker Hiring Office
+    register(
+      BuildingInteriorDef(
+        buildingId: 'hiring_office',
+        title: 'Hiring Office',
+        exteriorDoorZone: const ui.Rect.fromLTWH(997, 380, 46, 28),
+        exteriorReturnPosition: vector_math.Vector2(1020, 412),
+        roomOrigin: _sharedOrigin,
+        roomSize: const ui.Size(260, 210),
+        spawnPosition: vector_math.Vector2(ox + 130, oy + 172),
+        floorColor: const ui.Color(0xFFD0B68F),
+        rugColor: const ui.Color(0xFF4F7A54),
+        wallColor: const ui.Color(0xFFF3EFE4),
+        furnitureSolids: const <ui.Rect>[
+          ui.Rect.fromLTWH(ox + 70, oy + 52, 120, 28), // Hiring desk
+          ui.Rect.fromLTWH(ox + 22, oy + 56, 32, 60), // Job board stand
+        ],
+        stations: const <InteriorStation>[
+          InteriorStation(
+            id: 'hiring_desk',
+            label: 'Open Employment Board',
+            type: InteriorStationType.hiringDesk,
+            hitbox: ui.Rect.fromLTWH(ox + 64, oy + 48, 132, 54),
+          ),
+          InteriorStation(
+            id: 'hiring_exit',
+            label: 'Exit Outside',
+            type: InteriorStationType.exitDoor,
+            hitbox: ui.Rect.fromLTWH(ox + 106, oy + 182, 48, 28),
+          ),
+        ],
+      ),
+    );
+
+    // 6. Town Bank
+    register(
+      BuildingInteriorDef(
+        buildingId: 'town_bank',
+        title: 'Town Bank',
+        exteriorDoorZone: const ui.Rect.fromLTWH(1173, 380, 46, 28),
+        exteriorReturnPosition: vector_math.Vector2(1196, 412),
+        roomOrigin: _sharedOrigin,
+        roomSize: const ui.Size(260, 210),
+        spawnPosition: vector_math.Vector2(ox + 130, oy + 172),
+        floorColor: const ui.Color(0xFFDAD4C8),
+        rugColor: const ui.Color(0xFFB38632),
+        wallColor: const ui.Color(0xFFF6F2E9),
+        furnitureSolids: const <ui.Rect>[
+          ui.Rect.fromLTWH(ox + 66, oy + 52, 128, 30), // Teller counter
+          ui.Rect.fromLTWH(ox + 20, oy + 52, 30, 30), // Vault safe
+        ],
+        stations: const <InteriorStation>[
+          InteriorStation(
+            id: 'bank_counter',
+            label: 'Use Town Bank',
+            type: InteriorStationType.bankCounter,
+            hitbox: ui.Rect.fromLTWH(ox + 62, oy + 48, 136, 56),
+          ),
+          InteriorStation(
+            id: 'bank_exit',
+            label: 'Exit Outside',
+            type: InteriorStationType.exitDoor,
+            hitbox: ui.Rect.fromLTWH(ox + 106, oy + 182, 48, 28),
+          ),
+        ],
+      ),
+    );
+
+    // 7. Town Clinic / Hospital
+    register(
+      BuildingInteriorDef(
+        buildingId: 'town_hospital',
+        title: 'Town Clinic',
+        exteriorDoorZone: const ui.Rect.fromLTWH(1313, 380, 46, 28),
+        exteriorReturnPosition: vector_math.Vector2(1336, 412),
+        roomOrigin: _sharedOrigin,
+        roomSize: const ui.Size(260, 210),
+        spawnPosition: vector_math.Vector2(ox + 130, oy + 172),
+        floorColor: const ui.Color(0xFFE7EFF2),
+        rugColor: const ui.Color(0xFF4FA2B8),
+        wallColor: const ui.Color(0xFFFFFFFF),
+        furnitureSolids: const <ui.Rect>[
+          ui.Rect.fromLTWH(ox + 26, oy + 50, 44, 58), // Clinic rest bed
+          ui.Rect.fromLTWH(ox + 168, oy + 52, 68, 28), // Nurse desk
+        ],
+        stations: const <InteriorStation>[
+          InteriorStation(
+            id: 'clinic_care',
+            label: 'Clinic Care & Rest',
+            type: InteriorStationType.hospitalBed,
+            hitbox: ui.Rect.fromLTWH(ox + 22, oy + 48, 70, 70),
+          ),
+          InteriorStation(
+            id: 'clinic_exit',
+            label: 'Exit Outside',
+            type: InteriorStationType.exitDoor,
+            hitbox: ui.Rect.fromLTWH(ox + 106, oy + 182, 48, 28),
+          ),
+        ],
+      ),
+    );
+
+    // 8. Police Station
+    register(
+      BuildingInteriorDef(
+        buildingId: 'police_station',
+        title: 'Police Station',
+        exteriorDoorZone: const ui.Rect.fromLTWH(1174, 544, 46, 28),
+        exteriorReturnPosition: vector_math.Vector2(1197, 578),
+        roomOrigin: _sharedOrigin,
+        roomSize: const ui.Size(260, 210),
+        spawnPosition: vector_math.Vector2(ox + 130, oy + 172),
+        floorColor: const ui.Color(0xFFD2D8E0),
+        rugColor: const ui.Color(0xFF3E5F8A),
+        wallColor: const ui.Color(0xFFEFF3F8),
+        furnitureSolids: const <ui.Rect>[
+          ui.Rect.fromLTWH(ox + 70, oy + 52, 120, 28), // Duty desk
+          ui.Rect.fromLTWH(ox + 20, oy + 56, 32, 52), // Notice cabinet
+        ],
+        stations: const <InteriorStation>[
+          InteriorStation(
+            id: 'police_desk',
+            label: 'Town Safety Desk',
+            type: InteriorStationType.policeDesk,
+            hitbox: ui.Rect.fromLTWH(ox + 64, oy + 48, 132, 54),
+          ),
+          InteriorStation(
+            id: 'police_exit',
+            label: 'Exit Outside',
+            type: InteriorStationType.exitDoor,
+            hitbox: ui.Rect.fromLTWH(ox + 106, oy + 182, 48, 28),
           ),
         ],
       ),
@@ -403,7 +546,11 @@ class InteriorSceneComponent extends PositionComponent {
 
     for (int i = 0; i < def.furnitureSolids.length; i++) {
       final local = def.furnitureSolids[i].shift(ui.Offset(-ox, -oy));
-      if (i == 0 && def.buildingId != 'general_store') {
+      final usesBedStyle =
+          (def.buildingId == 'farmhouse' ||
+              def.buildingId == 'town_hospital') &&
+          i == 0;
+      if (usesBedStyle) {
         _paint.color = const ui.Color(0xFF6D4C3D);
         canvas.drawRRect(
           ui.RRect.fromRectAndRadius(local, const ui.Radius.circular(4)),
@@ -439,7 +586,7 @@ class InteriorSceneComponent extends PositionComponent {
           ui.RRect.fromRectAndRadius(local, const ui.Radius.circular(4)),
           _outlinePaint,
         );
-      } else if (def.buildingId == 'general_store' && i == 0) {
+      } else if (i == 0) {
         _paint.color = const ui.Color(0xFF8C5D3C);
         canvas.drawRRect(
           ui.RRect.fromRectAndRadius(local, const ui.Radius.circular(3)),

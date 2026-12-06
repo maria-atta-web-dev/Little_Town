@@ -70,6 +70,12 @@ class PlayerFeatureImpl implements PlayerFeature {
     playerComponent.updateFromInput(input);
   }
 
+  /// Smoothly slows the player to a stop when input is released.
+  void decelerate(double dt) {
+    movementController.decelerate(dt);
+    syncPosition();
+  }
+
   /// Triggers the tool-use animation on the player character.
   void useTool() {
     playerComponent.useTool();

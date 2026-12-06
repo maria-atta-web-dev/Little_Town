@@ -11,13 +11,22 @@ enum AnimalBehaviorState {
   idle,
   walking,
   eating,
+  drinking,
   resting,
   interacting,
   returningToArea,
 }
 
 /// Visual animation states driven by [AnimalComponent].
-enum AnimalAnimationState { idle, walking, eating, turning, resting, happy }
+enum AnimalAnimationState {
+  idle,
+  walking,
+  eating,
+  drinking,
+  turning,
+  resting,
+  happy,
+}
 
 /// Stylized 2.5D procedurally rendered animal component with enclosure-safe AI,
 /// species-matched speeds, multi-state animations, and cached paints.
@@ -40,16 +49,25 @@ class AnimalComponent extends PositionComponent {
   static Vector2 _sizeFor(AnimalType type) {
     return switch (type) {
       AnimalType.chicken => Vector2(26, 26),
+      AnimalType.rooster => Vector2(28, 28),
+      AnimalType.chick => Vector2(20, 20),
       AnimalType.cow => Vector2(42, 34),
       AnimalType.sheep => Vector2(34, 30),
+      AnimalType.goat => Vector2(34, 30),
+      AnimalType.duck => Vector2(26, 24),
+      AnimalType.rabbit => Vector2(24, 24),
       AnimalType.dog => Vector2(30, 28),
       AnimalType.cat => Vector2(26, 26),
     };
   }
 
   double get _enclosurePadding => switch (animalData.type) {
-    AnimalType.chicken => 4.0,
-    AnimalType.sheep => 6.0,
+    AnimalType.chicken ||
+    AnimalType.rooster ||
+    AnimalType.chick ||
+    AnimalType.duck ||
+    AnimalType.rabbit => 4.0,
+    AnimalType.sheep || AnimalType.goat => 6.0,
     AnimalType.cow => 8.0,
     _ => 3.0,
   };
@@ -79,6 +97,7 @@ class AnimalComponent extends PositionComponent {
   bool _facingRight = true;
   bool _playerNearby = false;
   bool _wantsToEatAtTrough = false;
+  bool _wantsToDrinkAtTrough = false;
   List<ui.Rect> _solidObstacles = const <ui.Rect>[];
 
   static final ui.Paint _paint = ui.Paint();
@@ -150,6 +169,7 @@ class AnimalComponent extends PositionComponent {
   /// Requests the animal to walk to its enclosure's feeding station and eat.
   void sendToEat() {
     _wantsToEatAtTrough = true;
+    _wantsToDrinkAtTrough = false;
     if (enclosure != null) {
       _wanderTarget = enclosure!.clampToWalkable(
         enclosure!.feedingSpot,
@@ -161,13 +181,40 @@ class AnimalComponent extends PositionComponent {
     }
   }
 
+  /// Requests the animal to walk to its enclosure's drinking trough and drink.
+  void sendToDrink() {
+    _wantsToDrinkAtTrough = true;
+    _wantsToEatAtTrough = false;
+    if (enclosure != null) {
+      _wanderTarget = enclosure!.clampToWalkable(
+        enclosure!.drinkingSpot,
+        padding: 2.0,
+      );
+      _behaviorState = AnimalBehaviorState.walking;
+    } else {
+      triggerDrinking();
+    }
+  }
+
   /// Triggers an in-place eating animation.
   void triggerEating({double duration = 3.2}) {
     _wantsToEatAtTrough = false;
+    _wantsToDrinkAtTrough = false;
     _wanderTarget = null;
     _velocity.setZero();
     _behaviorState = AnimalBehaviorState.eating;
     _animationState = AnimalAnimationState.eating;
+    _eatTimer = duration;
+  }
+
+  /// Triggers an in-place drinking animation.
+  void triggerDrinking({double duration = 2.6}) {
+    _wantsToDrinkAtTrough = false;
+    _wantsToEatAtTrough = false;
+    _wanderTarget = null;
+    _velocity.setZero();
+    _behaviorState = AnimalBehaviorState.drinking;
+    _animationState = AnimalAnimationState.drinking;
     _eatTimer = duration;
   }
 
@@ -252,9 +299,12 @@ class AnimalComponent extends PositionComponent {
       return;
     }
 
-    if (_behaviorState == AnimalBehaviorState.eating) {
+    if (_behaviorState == AnimalBehaviorState.eating ||
+        _behaviorState == AnimalBehaviorState.drinking) {
       _eatTimer -= dt;
-      _animationState = AnimalAnimationState.eating;
+      _animationState = _behaviorState == AnimalBehaviorState.drinking
+          ? AnimalAnimationState.drinking
+          : AnimalAnimationState.eating;
       if (_eatTimer <= 0) {
         _behaviorState = AnimalBehaviorState.idle;
         _animationState = AnimalAnimationState.idle;
@@ -317,6 +367,10 @@ class AnimalComponent extends PositionComponent {
           _wanderTarget = null;
           if (_wantsToEatAtTrough) {
             triggerEating();
+            return;
+          }
+          if (_wantsToDrinkAtTrough) {
+            triggerDrinking();
             return;
           }
           if (_rng.nextDouble() < 0.28) {
@@ -404,6 +458,7 @@ class AnimalComponent extends PositionComponent {
       return;
     }
     if (_behaviorState == AnimalBehaviorState.eating ||
+        _behaviorState == AnimalBehaviorState.drinking ||
         _behaviorState == AnimalBehaviorState.resting ||
         _behaviorState == AnimalBehaviorState.interacting ||
         _behaviorState == AnimalBehaviorState.returningToArea) {
@@ -428,6 +483,10 @@ class AnimalComponent extends PositionComponent {
         enclosure != null &&
         _rng.nextDouble() < 0.5) {
       sendToEat();
+      return;
+    }
+    if (enclosure != null && _rng.nextDouble() < 0.16) {
+      sendToDrink();
       return;
     }
 
@@ -550,10 +609,20 @@ class AnimalComponent extends PositionComponent {
     switch (animalData.type) {
       case AnimalType.chicken:
         _drawChicken(canvas, stride);
+      case AnimalType.rooster:
+        _drawRooster(canvas, stride);
+      case AnimalType.chick:
+        _drawChick(canvas, stride);
       case AnimalType.cow:
         _drawCow(canvas, stride);
       case AnimalType.sheep:
         _drawSheep(canvas, stride);
+      case AnimalType.goat:
+        _drawGoat(canvas, stride);
+      case AnimalType.duck:
+        _drawDuck(canvas, stride);
+      case AnimalType.rabbit:
+        _drawRabbit(canvas, stride);
       case AnimalType.dog:
         _drawDog(canvas, stride);
       case AnimalType.cat:
@@ -586,7 +655,10 @@ class AnimalComponent extends PositionComponent {
       canvas.drawCircle(ui.Offset(cx, by), 5.2, _badgeBorderPaint);
       switch (animalData.type) {
         case AnimalType.chicken:
-          _paint.color = const ui.Color(0xFFF6DFB0);
+        case AnimalType.duck:
+          _paint.color = animalData.type == AnimalType.duck
+              ? const ui.Color(0xFFD7EEF5)
+              : const ui.Color(0xFFF6DFB0);
           canvas.drawOval(
             ui.Rect.fromCenter(
               center: ui.Offset(cx, by),
@@ -604,6 +676,7 @@ class AnimalComponent extends PositionComponent {
             _outlinePaint,
           );
         case AnimalType.cow:
+        case AnimalType.goat:
           _paint.color = const ui.Color(0xFFFFFFFF);
           canvas.drawRRect(
             ui.RRect.fromRectAndRadius(
@@ -616,7 +689,9 @@ class AnimalComponent extends PositionComponent {
             ),
             _paint,
           );
-          _paint.color = const ui.Color(0xFF42A5F5);
+          _paint.color = animalData.type == AnimalType.goat
+              ? const ui.Color(0xFFD9A438)
+              : const ui.Color(0xFF42A5F5);
           canvas.drawRect(
             ui.Rect.fromCenter(
               center: ui.Offset(cx, by - 2.3),
@@ -626,10 +701,15 @@ class AnimalComponent extends PositionComponent {
             _paint,
           );
         case AnimalType.sheep:
-          _paint.color = const ui.Color(0xFFF4EFE4);
+        case AnimalType.rabbit:
+          _paint.color = animalData.type == AnimalType.rabbit
+              ? const ui.Color(0xFFFCE4EC)
+              : const ui.Color(0xFFF4EFE4);
           canvas.drawCircle(ui.Offset(cx - 1.5, by + 0.4), 2.0, _paint);
           canvas.drawCircle(ui.Offset(cx + 1.5, by + 0.4), 2.0, _paint);
           canvas.drawCircle(ui.Offset(cx, by - 1.0), 2.2, _paint);
+        case AnimalType.rooster:
+        case AnimalType.chick:
         case AnimalType.dog:
         case AnimalType.cat:
           break;
@@ -692,7 +772,9 @@ class AnimalComponent extends PositionComponent {
         ? const ui.Color(0xFFD5A153)
         : const ui.Color(0xFFDAD0BE);
     final resting = _animationState == AnimalAnimationState.resting;
-    final peck = _animationState == AnimalAnimationState.eating
+    final peck =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
         ? sin(_animationTimer * 13.0).abs() * 4.2
         : 0.0;
     final idleHeadBob = _animationState == AnimalAnimationState.idle
@@ -1233,6 +1315,318 @@ class AnimalComponent extends PositionComponent {
       radius: 1.15,
       irisColor: const ui.Color(0xFFFFD54F),
     );
+    canvas.restore();
+  }
+
+  void _drawRooster(ui.Canvas canvas, double stride) {
+    final resting = _animationState == AnimalAnimationState.resting;
+    final peck =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? sin(_animationTimer * 12.0).abs() * 4.0
+        : 0.0;
+
+    if (!resting) {
+      _paint
+        ..color = const ui.Color(0xFFE8841E)
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawLine(
+        ui.Offset(-2.0 + stride * 1.4, 4.5),
+        ui.Offset(-2.0 + stride * 1.4, 8.8),
+        _paint,
+      );
+      canvas.drawLine(
+        ui.Offset(2.0 - stride * 1.4, 4.5),
+        ui.Offset(2.0 - stride * 1.4, 8.8),
+        _paint,
+      );
+      _paint.style = ui.PaintingStyle.fill;
+    }
+
+    // Iridescent tail plumes
+    for (final plume in [
+      (color: const ui.Color(0xFF1B5E20), dx: -8.5, dy: -6.5),
+      (color: const ui.Color(0xFF00695C), dx: -10.0, dy: -4.2),
+      (color: const ui.Color(0xFFD84315), dx: -8.0, dy: -2.0),
+    ]) {
+      final path = ui.Path()
+        ..moveTo(-4.0, 0.5)
+        ..quadraticBezierTo(plume.dx, plume.dy - 2.0, plume.dx - 1.5, plume.dy);
+      _paint
+        ..color = plume.color
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = ui.StrokeCap.round;
+      canvas.drawPath(path, _paint);
+    }
+    _paint.style = ui.PaintingStyle.fill;
+
+    final bodyRect = const ui.Rect.fromLTWH(-6.4, -2.5, 12.6, 8.8);
+    _paint.color = const ui.Color(0xFFC85A32);
+    canvas.drawOval(bodyRect, _paint);
+    _paint.color = const ui.Color(0xFFE9964B);
+    canvas.drawOval(const ui.Rect.fromLTWH(-4.0, -1.6, 7.6, 4.6), _paint);
+    canvas.drawOval(bodyRect, _outlinePaint);
+
+    canvas.save();
+    canvas.translate(5.0, -3.5 + peck);
+    _paint.color = const ui.Color(0xFFF5D799);
+    canvas.drawCircle(ui.Offset.zero, 3.6, _paint);
+    canvas.drawCircle(ui.Offset.zero, 3.6, _outlinePaint);
+
+    // Tall crimson comb & wattle
+    _paint.color = const ui.Color(0xFFD32F2F);
+    canvas.drawCircle(const ui.Offset(-0.8, -4.0), 1.6, _paint);
+    canvas.drawCircle(const ui.Offset(0.8, -4.4), 1.8, _paint);
+    canvas.drawCircle(const ui.Offset(2.1, -3.5), 1.3, _paint);
+    canvas.drawCircle(const ui.Offset(2.2, 2.4), 1.3, _paint);
+
+    final beak = ui.Path()
+      ..moveTo(3.0, -0.6)
+      ..lineTo(6.0, 0.5)
+      ..lineTo(3.0, 1.5)
+      ..close();
+    _paint.color = const ui.Color(0xFFF9A825);
+    canvas.drawPath(beak, _paint);
+    canvas.drawPath(beak, _outlinePaint);
+    _drawEye(canvas, 1.2, -1.0, radius: 1.05);
+    canvas.restore();
+  }
+
+  void _drawChick(ui.Canvas canvas, double stride) {
+    final peck =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? sin(_animationTimer * 14.0).abs() * 2.5
+        : 0.0;
+    _paint
+      ..color = const ui.Color(0xFFEF8C22)
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawLine(
+      ui.Offset(-1.4 + stride, 3.2),
+      ui.Offset(-1.4 + stride, 5.8),
+      _paint,
+    );
+    canvas.drawLine(
+      ui.Offset(1.4 - stride, 3.2),
+      ui.Offset(1.4 - stride, 5.8),
+      _paint,
+    );
+    _paint.style = ui.PaintingStyle.fill;
+
+    _paint.color = const ui.Color(0xFFFFE066);
+    canvas.drawOval(const ui.Rect.fromLTWH(-4.8, -2.0, 8.8, 6.4), _paint);
+    canvas.drawOval(
+      const ui.Rect.fromLTWH(-4.8, -2.0, 8.8, 6.4),
+      _outlinePaint,
+    );
+
+    canvas.save();
+    canvas.translate(2.6, -2.4 + peck);
+    _paint.color = const ui.Color(0xFFFFEA85);
+    canvas.drawCircle(ui.Offset.zero, 3.1, _paint);
+    canvas.drawCircle(ui.Offset.zero, 3.1, _outlinePaint);
+    final beak = ui.Path()
+      ..moveTo(2.6, -0.4)
+      ..lineTo(4.8, 0.3)
+      ..lineTo(2.6, 1.0)
+      ..close();
+    _paint.color = const ui.Color(0xFFFB8C00);
+    canvas.drawPath(beak, _paint);
+    _drawEye(canvas, 1.0, -0.6, radius: 0.95);
+    canvas.restore();
+  }
+
+  void _drawGoat(ui.Canvas canvas, double stride) {
+    final resting = _animationState == AnimalAnimationState.resting;
+    final dip =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? 3.8
+        : 0.0;
+
+    // Short perky tail
+    final tail = ui.Path()
+      ..moveTo(-8.2, -1.5)
+      ..lineTo(-10.8, -4.5)
+      ..lineTo(-8.0, -3.5)
+      ..close();
+    _paint.color = const ui.Color(0xFFECE2D0);
+    canvas.drawPath(tail, _paint);
+    canvas.drawPath(tail, _outlinePaint);
+
+    if (!resting) {
+      for (final leg in [
+        (x: -6.2, phase: -stride * 2.0, far: true),
+        (x: 3.4, phase: stride * 2.0, far: true),
+        (x: -7.2, phase: stride * 2.0, far: false),
+        (x: 2.4, phase: -stride * 2.0, far: false),
+      ]) {
+        final rect = ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(leg.x + leg.phase * 0.6, 3.2, 2.4, 6.8),
+          const ui.Radius.circular(1.0),
+        );
+        _paint.color = leg.far
+            ? const ui.Color(0xFF9E8B78)
+            : const ui.Color(0xFFC2AE99);
+        canvas.drawRRect(rect, _paint);
+        canvas.drawRRect(rect, _outlinePaint);
+      }
+    }
+
+    final bodyRRect = ui.RRect.fromRectAndRadius(
+      const ui.Rect.fromLTWH(-9.2, -4.2, 16.4, 9.4),
+      const ui.Radius.circular(4.2),
+    );
+    _paint.color = const ui.Color(0xFFF3E8D6);
+    canvas.drawRRect(bodyRRect, _paint);
+    _paint.color = const ui.Color(0xFFBC9E82);
+    canvas.drawOval(const ui.Rect.fromLTWH(-4.5, -3.2, 7.0, 5.2), _paint);
+    canvas.drawRRect(bodyRRect, _outlinePaint);
+
+    canvas.save();
+    canvas.translate(7.2, -3.4 + dip);
+    // Curved horns
+    _paint
+      ..color = const ui.Color(0xFF7D6652)
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = ui.StrokeCap.round;
+    canvas.drawArc(
+      const ui.Rect.fromLTWH(-3.0, -7.2, 5.0, 5.0),
+      pi * 0.9,
+      pi * 0.9,
+      false,
+      _paint,
+    );
+    _paint.style = ui.PaintingStyle.fill;
+
+    // Beard
+    final beard = ui.Path()
+      ..moveTo(1.5, 2.4)
+      ..lineTo(2.4, 5.4)
+      ..lineTo(3.6, 2.2)
+      ..close();
+    _paint.color = const ui.Color(0xFFD7C8B6);
+    canvas.drawPath(beard, _paint);
+
+    final head = ui.RRect.fromRectAndRadius(
+      const ui.Rect.fromLTWH(-3.6, -3.2, 8.2, 6.2),
+      const ui.Radius.circular(2.6),
+    );
+    _paint.color = const ui.Color(0xFFF3E8D6);
+    canvas.drawRRect(head, _paint);
+    canvas.drawRRect(head, _outlinePaint);
+    _drawEye(canvas, 1.4, -0.8, radius: 1.15);
+    canvas.restore();
+  }
+
+  void _drawDuck(ui.Canvas canvas, double stride) {
+    final resting = _animationState == AnimalAnimationState.resting;
+    final dip =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? sin(_animationTimer * 11.0).abs() * 3.6
+        : 0.0;
+
+    if (!resting) {
+      _paint
+        ..color = const ui.Color(0xFFEF6C00)
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawLine(
+        ui.Offset(-1.6 + stride * 1.4, 3.6),
+        ui.Offset(-1.6 + stride * 1.4, 7.2),
+        _paint,
+      );
+      canvas.drawLine(
+        ui.Offset(1.8 - stride * 1.4, 3.6),
+        ui.Offset(1.8 - stride * 1.4, 7.2),
+        _paint,
+      );
+      _paint.style = ui.PaintingStyle.fill;
+    }
+
+    final bodyRect = const ui.Rect.fromLTWH(-7.2, -2.2, 12.8, 7.2);
+    _paint.color = const ui.Color(0xFFFFFFFF);
+    canvas.drawOval(bodyRect, _paint);
+    _paint.color = const ui.Color(0xFFE0ECEF);
+    canvas.drawOval(const ui.Rect.fromLTWH(-4.6, -1.2, 7.2, 4.0), _paint);
+    canvas.drawOval(bodyRect, _outlinePaint);
+
+    canvas.save();
+    canvas.translate(4.6, -3.6 + dip);
+    _paint.color = const ui.Color(0xFF2E7D32);
+    canvas.drawCircle(ui.Offset.zero, 3.2, _paint);
+    canvas.drawCircle(ui.Offset.zero, 3.2, _outlinePaint);
+
+    // Orange duck bill
+    final bill = ui.RRect.fromRectAndRadius(
+      const ui.Rect.fromLTWH(2.2, -0.5, 4.2, 2.2),
+      const ui.Radius.circular(1.0),
+    );
+    _paint.color = const ui.Color(0xFFFF8F00);
+    canvas.drawRRect(bill, _paint);
+    canvas.drawRRect(bill, _outlinePaint);
+    _drawEye(canvas, 1.0, -0.9, radius: 1.0);
+    canvas.restore();
+  }
+
+  void _drawRabbit(ui.Canvas canvas, double stride) {
+    final hop = _animationState == AnimalAnimationState.walking
+        ? -stride.abs() * 2.2
+        : 0.0;
+    final dip =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? 1.8
+        : 0.0;
+
+    canvas.save();
+    canvas.translate(0, hop);
+
+    // Cotton puff tail
+    _paint.color = const ui.Color(0xFFFFFFFF);
+    canvas.drawCircle(const ui.Offset(-6.8, 0.2), 2.3, _paint);
+    canvas.drawCircle(const ui.Offset(-6.8, 0.2), 2.3, _outlinePaint);
+
+    final body = ui.RRect.fromRectAndRadius(
+      const ui.Rect.fromLTWH(-6.0, -2.2, 10.2, 6.8),
+      const ui.Radius.circular(3.4),
+    );
+    _paint.color = const ui.Color(0xFFEAD7C5);
+    canvas.drawRRect(body, _paint);
+    canvas.drawRRect(body, _outlinePaint);
+
+    canvas.save();
+    canvas.translate(3.8, -2.0 + dip);
+    // Tall bunny ears
+    for (final earX in <double>[-1.4, 0.8]) {
+      final ear = ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(earX, -7.8, 2.0, 6.2),
+        const ui.Radius.circular(1.0),
+      );
+      _paint.color = const ui.Color(0xFFEAD7C5);
+      canvas.drawRRect(ear, _paint);
+      canvas.drawRRect(ear, _outlinePaint);
+      _paint.color = const ui.Color(0xFFF48FB1);
+      canvas.drawRect(ui.Rect.fromLTWH(earX + 0.5, -6.8, 1.0, 4.0), _paint);
+    }
+
+    final head = ui.RRect.fromRectAndRadius(
+      const ui.Rect.fromLTWH(-3.0, -2.8, 6.4, 5.6),
+      const ui.Radius.circular(2.8),
+    );
+    _paint.color = const ui.Color(0xFFF3E4D5);
+    canvas.drawRRect(head, _paint);
+    canvas.drawRRect(head, _outlinePaint);
+    _paint.color = const ui.Color(0xFFF06292);
+    canvas.drawCircle(const ui.Offset(2.4, 0.4), 0.8, _paint);
+    _drawEye(canvas, 1.0, -0.7, radius: 1.05);
+    canvas.restore();
+
     canvas.restore();
   }
 }

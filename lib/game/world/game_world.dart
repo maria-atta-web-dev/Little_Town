@@ -22,7 +22,9 @@ import '../../features/player/player.dart';
 import '../../features/quests/quests.dart';
 import '../../features/seasons/seasons.dart';
 import '../../features/shop/shop.dart';
+import '../../features/storage/storage.dart';
 import '../../features/weather/weather.dart';
+import '../../features/workers/workers.dart';
 import '../camera/camera_controller.dart';
 import '../rendering/world_renderer.dart';
 import '../systems/game_time_system.dart';
@@ -45,6 +47,8 @@ enum InteractionKind {
   animal,
   feedingStation,
   gate,
+  storageChest,
+  marketStall,
   buildingDoor,
   pond,
   farmPlot,
@@ -81,6 +85,7 @@ class GameWorld extends World {
       WorldRenderer(
         timeProvider: () => _clock.current,
         weatherProvider: () => _weatherFeature.currentWeather,
+        seasonProvider: () => _seasonFeature.currentSeason,
         worldWidth: exteriorWidth,
         worldHeight: exteriorHeight,
       ),
@@ -90,8 +95,8 @@ class GameWorld extends World {
     add(_playerFeature.playerComponent);
   }
 
-  static const double exteriorWidth = 1000.0;
-  static const double exteriorHeight = 820.0;
+  static const double exteriorWidth = 1480.0;
+  static const double exteriorHeight = 1020.0;
   static const ui.Rect exteriorBounds = ui.Rect.fromLTWH(
     0,
     0,
@@ -106,6 +111,12 @@ class GameWorld extends World {
   bool _initialized = false;
   int _energy = 100;
   int _experience = 0;
+  int _bankCoins = 0;
+  int _farmStage = 1;
+  int _unlockedPlotTier = 1;
+  int _hoeTier = 1;
+  int _wateringTier = 1;
+  bool _tutorialCompleted = false;
   MovementInput _activeInput = const MovementInput();
 
   BuildingInteriorDef? _activeInterior;
@@ -123,14 +134,22 @@ class GameWorld extends World {
     rows: 4,
     plotSize: 36.0,
     spacing: 8.0,
+    includeExpansion: true,
   );
   final PlayerFeatureImpl _playerFeature = PlayerFeatureImpl(
-    config: const PlayerConfig(pixelSize: 4.0, interactionRange: 52.0),
+    config: const PlayerConfig(
+      walkSpeed: 66.0,
+      runSpeed: 110.0,
+      pixelSize: 4.0,
+      interactionRange: 52.0,
+    ),
   );
   final InventoryFeatureImpl _inventory = InventoryFeatureImpl();
   final CropRegistry _cropRegistry = createDefaultCropRegistry();
   final SeedRegistry _seedRegistry = SeedRegistry();
   final ItemRegistry _itemRegistry = createDefaultItemRegistry();
+  final FarmStorageImpl _farmStorage = FarmStorageImpl();
+  final WorkersFeatureImpl _workersFeature = WorkersFeatureImpl();
   final EconomyFeatureImpl _economy = EconomyFeatureImpl(initialCoins: 100);
   final NPCRegistry _npcRegistry = createDefaultNPCRegistry();
   late final NpcFeatureImpl _npcFeature;
@@ -151,10 +170,30 @@ class GameWorld extends World {
   GameTime get gameTime => _clock.current;
   int get energy => _energy;
   int get experience => _experience;
+  int get bankCoins => _bankCoins;
+  int get farmStage => _farmStage;
+  int get unlockedPlotTier => _unlockedPlotTier;
+  int get hoeTier => _hoeTier;
+  int get wateringTier => _wateringTier;
+  bool get tutorialCompleted => _tutorialCompleted;
+  set tutorialCompleted(bool value) {
+    _tutorialCompleted = value;
+    notifyHud();
+  }
+
   bool isPaused = false;
   bool get isInsideBuilding => _activeInterior != null;
   BuildingInteriorDef? get activeInterior => _activeInterior;
   BuildingInteriorRegistry get buildingInteriors => _buildingInteriors;
+  String get playerName {
+    final name = _playerFeature.characterAppearance?.name.trim() ?? '';
+    return name.isEmpty ? 'Farmer' : name;
+  }
+
+  String get farmhouseTitle => "$playerName's Farmhouse";
+  String? get activeInteriorTitle => _activeInterior == null
+      ? null
+      : _buildingInteriors.titleFor(_activeInterior!, playerName: playerName);
 
   DefaultCameraController get cameraController => _cameraController;
   PlayerFeatureImpl get playerFeature => _playerFeature;
@@ -164,6 +203,8 @@ class GameWorld extends World {
   CropRegistry get cropRegistry => _cropRegistry;
   SeedRegistry get seedRegistry => _seedRegistry;
   ItemRegistry get itemRegistry => _itemRegistry;
+  FarmStorageImpl get farmStorage => _farmStorage;
+  WorkersFeatureImpl get workersFeature => _workersFeature;
   EconomyFeatureImpl get economy => _economy;
   NPCRegistry get npcRegistry => _npcRegistry;
   NpcFeatureImpl get npcFeature => _npcFeature;
@@ -263,14 +304,153 @@ class GameWorld extends World {
     notifyHud();
   }
 
-  /// Sleeps until next morning, restoring energy to 100%.
-  void sleepUntilMorning() {
+  /// Eats 1 unit of [itemId] from inventory and restores energy if edible.
+  ({bool success, String message, int energyRestored}) eatFood(String itemId) {
+    final gain = energyRestoreForItem(itemId);
+    if (gain <= 0) {
+      return (
+        success: false,
+        message: 'That item cannot be eaten.',
+        energyRestored: 0,
+      );
+    }
+    if (!_inventory.has(itemId, 1)) {
+      return (
+        success: false,
+        message: 'You do not have any left.',
+        energyRestored: 0,
+      );
+    }
+    _inventory.remove(itemId, 1);
+    restoreEnergy(gain);
+    final name = _itemRegistry.itemById(itemId)?.name ?? itemId;
+    return (
+      success: true,
+      message: 'Ate $name (+$gain Energy)!',
+      energyRestored: gain,
+    );
+  }
+
+  /// Unlocks the next farmland expansion tier (1 -> 2: 150c, 2 -> 3: 300c).
+  ({bool success, String message}) expandFarmLand() {
+    if (_unlockedPlotTier >= 3) {
+      return (success: false, message: 'All farm land is already unlocked!');
+    }
+    final cost = _unlockedPlotTier == 1 ? 150 : 300;
+    if (!_economy.canAfford(cost)) {
+      return (success: false, message: 'Need $cost coins to expand farmland.');
+    }
+    _economy.removeCoins(cost);
+    _unlockedPlotTier++;
+    _farmPlotGrid.setUnlockedTier(_unlockedPlotTier);
+    _recomputeFarmStage();
+    notifyHud();
+    return (
+      success: true,
+      message: 'Unlocked 6 more fertile plots (Tier $_unlockedPlotTier)!',
+    );
+  }
+
+  /// Upgrades [tool] tier (1 -> 2: 100c, 2 -> 3: 220c).
+  ({bool success, String message}) upgradeTool(ToolType tool) {
+    if (tool != ToolType.hoe && tool != ToolType.wateringCan) {
+      return (
+        success: false,
+        message: 'Only Hoe and Watering Can can be upgraded.',
+      );
+    }
+    final currentTier = tool == ToolType.hoe ? _hoeTier : _wateringTier;
+    if (currentTier >= 3) {
+      return (success: false, message: 'Tool is already at maximum tier!');
+    }
+    final cost = currentTier == 1 ? 100 : 220;
+    if (!_economy.canAfford(cost)) {
+      return (success: false, message: 'Need $cost coins for this upgrade.');
+    }
+    _economy.removeCoins(cost);
+    if (tool == ToolType.hoe) {
+      _hoeTier++;
+      farmingSystem.hoeTier = _hoeTier;
+    } else {
+      _wateringTier++;
+      farmingSystem.wateringTier = _wateringTier;
+    }
+    _recomputeFarmStage();
+    notifyHud();
+    final label = tool == ToolType.hoe ? 'Hoe' : 'Watering Can';
+    final tierNow = tool == ToolType.hoe ? _hoeTier : _wateringTier;
+    return (success: true, message: '$label upgraded to Tier $tierNow!');
+  }
+
+  /// Deposits [amount] coins into the Town Bank safely.
+  ({bool success, String message}) depositToBank(int amount) {
+    if (amount <= 0) {
+      return (success: false, message: 'Enter a positive amount.');
+    }
+    if (!_economy.canAfford(amount)) {
+      return (success: false, message: 'Not enough coins in wallet.');
+    }
+    _economy.removeCoins(amount);
+    _bankCoins += amount;
+    _recomputeFarmStage();
+    notifyHud();
+    return (success: true, message: 'Deposited $amount coins into Bank.');
+  }
+
+  /// Withdraws [amount] coins from the Town Bank safely.
+  ({bool success, String message}) withdrawFromBank(int amount) {
+    if (amount <= 0) {
+      return (success: false, message: 'Enter a positive amount.');
+    }
+    if (_bankCoins < amount) {
+      return (success: false, message: 'Not enough savings in Bank.');
+    }
+    _bankCoins -= amount;
+    _economy.addCoins(amount);
+    notifyHud();
+    return (success: true, message: 'Withdrew $amount coins from Bank.');
+  }
+
+  void _recomputeFarmStage() {
+    final totalWealth = _economy.coins + _bankCoins;
+    if (_unlockedPlotTier >= 3 && totalWealth >= 600) {
+      _farmStage = 4;
+    } else if (_unlockedPlotTier >= 2 && totalWealth >= 300) {
+      _farmStage = 3;
+    } else if (totalWealth >= 120 || _hoeTier >= 2 || _wateringTier >= 2) {
+      _farmStage = 2;
+    } else {
+      _farmStage = 1;
+    }
+  }
+
+  /// Hires a worker from the Employment Board and adds them to the world.
+  ({bool success, String message}) hireWorker(WorkerCatalogEntry entry) {
+    final res = _workersFeature.hireWorker(entry, _economy, _farmStage);
+    if (res.success) {
+      for (final comp in _workersFeature.components) {
+        if (comp.parent == null) {
+          add(comp);
+        }
+      }
+      _recomputeFarmStage();
+      reportQuestProgress(ObjectiveType.hireWorker, entry.id);
+      notifyHud();
+    }
+    return res;
+  }
+
+  /// Sleeps until next morning, restoring energy to 100% and paying daily salaries.
+  List<String> sleepUntilMorning() {
     _energy = 100;
     final nextDay = _clock.current.day + 1;
     _clock = GameClock(
       time: GameTime(day: nextDay, secondsOfDay: 6 * 3600),
     );
+    final salaryNotes = _workersFeature.processDailySalaries(_economy);
+    _recomputeFarmStage();
     notifyHud();
+    return salaryNotes;
   }
 
   /// Signals HUD listeners to refresh displayed values.
@@ -279,27 +459,51 @@ class GameWorld extends World {
   }
 
   /// Reports progress for any active quest matching [type] and [targetId].
-  void reportQuestProgress(
+  /// Auto-claims completed mainStory quests so daily story progression flows seamlessly.
+  List<String> reportQuestProgress(
     ObjectiveType type,
     String targetId, [
     int amount = 1,
   ]) {
+    final completedStories = <String>[];
     for (final state in questFeature.questsByStatus(QuestStatus.active)) {
       final data = questFeature.dataFor(state.questId);
       if (data == null) continue;
       for (int i = 0; i < data.objectives.length; i++) {
         final obj = data.objectives[i];
-        if (obj.type == type && obj.targetId == targetId) {
+        if (obj.type == type &&
+            (obj.targetId == targetId || obj.targetId == 'any')) {
           questFeature.reportProgress(data.id, i, amount);
         }
       }
+      final updated = questFeature.stateFor(data.id);
+      if (data.type == QuestType.mainStory &&
+          updated.status == QuestStatus.completed &&
+          !updated.claimed) {
+        final claim = questFeature.complete(data.id);
+        if (claim.success) {
+          _experience += data.reward.experience;
+          completedStories.add(data.title);
+          for (final nextId in data.unlockQuests) {
+            questFeature.makeAvailable(nextId);
+            questFeature.accept(nextId);
+          }
+        }
+      }
     }
+    return completedStories;
   }
 
   /// Ensures all registered quests exist in [questFeature] and unlocks starters.
   void initializeQuests() {
     for (final quest in questFeature.registry.allQuests) {
       questFeature.stateFor(quest.id);
+    }
+    final story1 = questFeature.stateFor('story_day_1');
+    if (story1.status == QuestStatus.locked ||
+        story1.status == QuestStatus.available) {
+      questFeature.makeAvailable('story_day_1');
+      questFeature.accept('story_day_1');
     }
     for (final starterId in const [
       'quest_first_harvest',
@@ -420,6 +624,10 @@ class GameWorld extends World {
       worldBounds: exteriorBounds,
     );
     _animalsFeature.updateSolidObstacles(aiExclusionZones);
+    _workersFeature.setNavigationConstraints(
+      solids: aiExclusionZones,
+      worldBounds: exteriorBounds,
+    );
   }
 
   /// Toggles an animal enclosure gate and immediately refreshes solid collision.
@@ -617,10 +825,30 @@ class GameWorld extends World {
       width: 26,
       height: 26,
     );
+    final chestObj = _environmentManager.objectNear(pos, 38.0);
+    if (chestObj != null && chestObj.id == 'farm_storage_chest') {
+      return const InteractionPrompt(
+        label: 'Open Farm Storage',
+        kind: InteractionKind.storageChest,
+        targetId: 'farm_storage_chest',
+      );
+    }
+    final marketObj = _environmentManager.objectOverlapping(
+      playerRect,
+      id: 'market_stall',
+    );
+    if (marketObj != null) {
+      return const InteractionPrompt(
+        label: 'Sell at Market Stall',
+        kind: InteractionKind.marketStall,
+        targetId: 'market_stall',
+      );
+    }
     final door = _buildingInteriors.doorNear(playerRect);
     if (door != null) {
       return InteractionPrompt(
-        label: 'Enter ${door.title}',
+        label:
+            'Enter ${_buildingInteriors.titleFor(door, playerName: playerName)}',
         kind: InteractionKind.buildingDoor,
         targetId: door.buildingId,
       );
@@ -667,8 +895,16 @@ class GameWorld extends World {
     final data = questFeature.dataFor(targetState.questId);
     if (data == null || data.objectives.isEmpty) return null;
 
-    final obj = data.objectives.first;
-    final progress = targetState.objectivesProgress['0'] ?? 0;
+    var objIndex = 0;
+    for (int i = 0; i < data.objectives.length; i++) {
+      final done = targetState.objectivesProgress['$i'] ?? 0;
+      if (done < data.objectives[i].targetQuantity) {
+        objIndex = i;
+        break;
+      }
+    }
+    final obj = data.objectives[objIndex];
+    final progress = targetState.objectivesProgress['$objIndex'] ?? 0;
 
     if (targetState.status == QuestStatus.available) {
       final giver = data.questGiverId != null
@@ -683,14 +919,31 @@ class GameWorld extends World {
     Vector2? targetPos;
     switch (obj.type) {
       case ObjectiveType.harvestCrop:
+      case ObjectiveType.waterCrop:
         targetPos = Vector2(180, 560);
       case ObjectiveType.catchFish:
         targetPos = Vector2(540, 448);
       case ObjectiveType.talkToNpc:
       case ObjectiveType.giveGift:
         targetPos = _npcFeature.componentFor(obj.targetId)?.position;
+      case ObjectiveType.feedAnimal:
+      case ObjectiveType.collectProduct:
+        targetPos = Vector2(366, 458);
+      case ObjectiveType.sellItem:
+        targetPos = Vector2(1181, 224);
+      case ObjectiveType.buyItem:
+        targetPos = Vector2(1030, 224);
+      case ObjectiveType.enterBuilding:
+        targetPos = _buildingInteriors
+            .byId(obj.targetId)
+            ?.exteriorReturnPosition;
+      case ObjectiveType.hireWorker:
+        targetPos = Vector2(1020, 412);
+      case ObjectiveType.sleepDay:
+        targetPos = Vector2(255, 268);
       case ObjectiveType.craftItem:
       case ObjectiveType.cookItem:
+      case ObjectiveType.eatFood:
       case ObjectiveType.earnCoins:
         targetPos = null;
     }
@@ -717,10 +970,16 @@ class GameWorld extends World {
     try {
       final customization = ServiceLocator.instance
           .singleton<CharacterCustomizationFeature>();
-      _playerFeature.setAppearance(customization.appearance);
+      setPlayerAppearance(customization.appearance);
     } catch (_) {
       // ServiceLocator may not be populated in isolated unit tests.
     }
+  }
+
+  /// Updates the live player character appearance and farmhouse signboard.
+  void setPlayerAppearance(CharacterAppearance? appearance) {
+    _playerFeature.setAppearance(appearance);
+    _environmentManager.setFarmhouseOwnerName(playerName);
   }
 
   /// Applies saved state from [save] into all live world systems.
@@ -735,6 +994,16 @@ class GameWorld extends World {
     );
     _experience = save.experience;
     _energy = save.energy.clamp(0, 100);
+    _bankCoins = save.bankCoins;
+    _farmStage = save.farmStage;
+    _unlockedPlotTier = save.unlockedPlotTier;
+    _hoeTier = save.hoeTier;
+    _wateringTier = save.wateringTier;
+    _tutorialCompleted = save.tutorialCompleted;
+    _farmPlotGrid.setUnlockedTier(_unlockedPlotTier);
+    farmingSystem.hoeTier = _hoeTier;
+    farmingSystem.wateringTier = _wateringTier;
+    _farmStorage.fromJson(save.farmStorage);
     _clock = GameClock(
       time: GameTime(
         day: save.gameTimeDay > 0 ? save.gameTimeDay : 1,
@@ -753,6 +1022,7 @@ class GameWorld extends World {
     }
     if (save.animalStates.isNotEmpty) {
       _animalsFeature.animalStatesFromJson(save.animalStates);
+      _animalsFeature.ensureMissingSpeciesPopulated();
       for (final comp in _animalsFeature.components) {
         if (comp.parent == null) {
           add(comp);
@@ -778,6 +1048,15 @@ class GameWorld extends World {
     if (save.seasonState.isNotEmpty) {
       _seasonFeature.fromJson(save.seasonState);
     }
+    if (save.workers.isNotEmpty) {
+      _workersFeature.fromJson(save.workers);
+      for (final comp in _workersFeature.components) {
+        if (comp.parent == null) {
+          add(comp);
+        }
+      }
+    }
+    _refreshExteriorSolids();
 
     final px = (save.playerPosition['x'] as num?)?.toDouble();
     final py = (save.playerPosition['y'] as num?)?.toDouble();
@@ -789,7 +1068,7 @@ class GameWorld extends World {
     }
 
     if (save.characterAppearance != null) {
-      _playerFeature.setAppearance(save.characterAppearance);
+      setPlayerAppearance(save.characterAppearance);
     } else {
       _applyServiceAppearance();
     }
@@ -812,6 +1091,14 @@ class GameWorld extends World {
       gameTimeDay: _clock.current.day,
       gameTimeSeconds: _clock.current.secondsOfDay,
       inventory: _inventory.toJson(),
+      farmStorage: _farmStorage.toJson(),
+      bankCoins: _bankCoins,
+      farmStage: _farmStage,
+      unlockedPlotTier: _unlockedPlotTier,
+      hoeTier: _hoeTier,
+      wateringTier: _wateringTier,
+      tutorialCompleted: _tutorialCompleted,
+      workers: _workersFeature.toJson(),
       farmPlots: _farmPlotGrid.toJson(),
       npcFriendships: _npcFeature.friendshipsToJson(),
       animalStates: _animalsFeature.animalStatesToJson(),
@@ -835,6 +1122,8 @@ class GameWorld extends World {
 
     if (_activeInput.isMoving) {
       _playerFeature.applyInput(_activeInput, dt);
+    } else {
+      _playerFeature.decelerate(dt);
     }
 
     _environmentManager.updateAnimation(dt);
@@ -845,7 +1134,11 @@ class GameWorld extends World {
     if (_clockAccumulator >= 1.0) {
       wholeGameSeconds = _clockAccumulator.floor();
       _clockAccumulator -= wholeGameSeconds;
+      final prevDay = _clock.current.day;
       _clock.advance(Duration(seconds: wholeGameSeconds));
+      if (_clock.current.day > prevDay) {
+        _workersFeature.processDailySalaries(_economy);
+      }
     }
 
     farmingSystem.advanceGrowth(
@@ -859,6 +1152,14 @@ class GameWorld extends World {
       _animalsFeature.updateCare(wholeGameSeconds.toDouble());
     }
     _animalsFeature.updateWandering(dt);
+    _workersFeature.updateWorkers(
+      dt,
+      farmPlotGrid: _farmPlotGrid,
+      cropRegistry: _cropRegistry,
+      animalsFeature: _animalsFeature,
+      storage: _farmStorage,
+      inventory: _inventory,
+    );
 
     final playerPos = _playerFeature.movementController.position;
     if (!isInsideBuilding) {

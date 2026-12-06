@@ -33,9 +33,14 @@ import 'package:my_little_town/presentation/screens/settings_screen.dart';
 
 import 'cooking_screen/cooking_screen.dart';
 import 'crafting_screen/crafting_screen.dart';
+import 'hiring_screen/hiring_screen.dart';
 import 'inventory_screen/inventory_screen.dart';
+import 'market_screen/market_screen.dart';
 import 'quest_screen/quest_screen.dart';
+import 'restaurant_screen/restaurant_screen.dart';
 import 'shop_screen/shop_screen.dart';
+import 'storage_screen/storage_screen.dart';
+import 'supermarket_screen/supermarket_screen.dart';
 import 'widgets/game_hud.dart';
 
 /// Main gameplay screen hosting the Flame game world, responsive HUD,
@@ -79,17 +84,23 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
   Future<void> _restoreSaveIfRequested() async {
     _world.initialize();
-    if (!widget.loadExistingSave) {
-      return;
-    }
-    try {
-      final repo = ServiceLocator.instance.singleton<PlayerSaveRepository>();
-      final save = await repo.load();
-      if (save != null && mounted) {
-        _world.applyPlayerSave(save);
+    if (widget.loadExistingSave) {
+      try {
+        final repo = ServiceLocator.instance.singleton<PlayerSaveRepository>();
+        final save = await repo.load();
+        if (save != null && mounted) {
+          _world.applyPlayerSave(save);
+        }
+      } catch (_) {
+        // Continue with fresh initialized world if repository unavailable.
       }
-    } catch (_) {
-      // Continue with fresh initialized world if repository unavailable.
+    }
+    if (mounted && !_world.tutorialCompleted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_world.tutorialCompleted) {
+          _openBeginnerGuide(markCompleteOnClose: true);
+        }
+      });
     }
   }
 
@@ -173,8 +184,23 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           _openFarmhouseSleep();
         case InteriorStationType.stove:
           _openCooking();
+        case InteriorStationType.storage:
+          _openStorage();
         case InteriorStationType.shopCounter:
           _openShop();
+        case InteriorStationType.supermarketShelf:
+        case InteriorStationType.supermarketCheckout:
+          _openSupermarket();
+        case InteriorStationType.restaurantCounter:
+          _openRestaurant();
+        case InteriorStationType.hiringDesk:
+          _openHiringOffice();
+        case InteriorStationType.bankCounter:
+          _openBankDialog();
+        case InteriorStationType.hospitalBed:
+          _openClinicDialog();
+        case InteriorStationType.policeDesk:
+          _openPoliceDialog();
         case InteriorStationType.inspectProp:
           _setFeedback(station.message);
       }
@@ -218,11 +244,34 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       width: 26,
       height: 26,
     );
+    final chestObj = _world.environmentManager.objectNear(worldPos, 38.0);
+    if (chestObj != null && chestObj.id == 'farm_storage_chest') {
+      _openStorage();
+      return;
+    }
+
+    final marketObj = _world.environmentManager.objectOverlapping(
+      playerRect,
+      id: 'market_stall',
+    );
+    if (marketObj != null) {
+      _openMarketStall();
+      return;
+    }
+
     final door = _world.buildingInteriors.doorNear(playerRect);
     if (door != null) {
+      final doorTitle = _world.buildingInteriors.titleFor(
+        door,
+        playerName: _world.playerName,
+      );
       _runDoorTransition(() {
         _world.enterBuilding(door);
-        _setFeedback('Entered ${door.title}.');
+        _world.reportQuestProgress(
+          ObjectiveType.enterBuilding,
+          door.buildingId,
+        );
+        _setFeedback('Entered $doorTitle.');
       });
       return;
     }
@@ -237,7 +286,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       return;
     }
 
-    _setFeedback('Walk near a door, neighbor, animal, gate, pond, or soil.');
+    _setFeedback('Move near a door, neighbor, animal, or pond.');
   }
 
   void _runDoorTransition(VoidCallback action) {
@@ -278,6 +327,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       _world.consumeEnergy(2);
       if (tool == ToolType.harvest && harvestedCropId != null) {
         _world.reportQuestProgress(ObjectiveType.harvestCrop, harvestedCropId);
+      } else if (tool == ToolType.wateringCan) {
+        _world.reportQuestProgress(ObjectiveType.waterCrop, 'any');
       }
       _world.notifyHud();
       _setFeedback(_farmingActionMessage(tool));
@@ -307,11 +358,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.bedtime_rounded, color: CozyPalette.honeyGold),
-            SizedBox(width: 8),
-            Text('Farmhouse'),
+            const Icon(Icons.bedtime_rounded, color: CozyPalette.honeyGold),
+            const SizedBox(width: 8),
+            Expanded(child: Text(_world.farmhouseTitle)),
           ],
         ),
         content: const Text(
@@ -326,10 +377,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
-              _world.sleepUntilMorning();
+              final salaryNotes = _world.sleepUntilMorning();
               await _saveGameState();
               if (mounted) {
-                _setFeedback('Good morning! Energy restored & game saved.');
+                final salaryText = salaryNotes.isEmpty
+                    ? ''
+                    : ' (${salaryNotes.join(', ')})';
+                _setFeedback('Good morning! Energy 100%$salaryText');
               }
             },
             child: const Text('Sleep & Save'),
@@ -542,7 +596,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       builder: (dialogContext) => _AnimalInteractionDialog(
         animal: data,
         state: state,
-        hasFeedItem: _inventory.has(data.feedItemId, 1),
+        hasFeedItem:
+            _inventory.has(data.feedItemId, 1) ||
+            (data.category == AnimalCategory.farm &&
+                _inventory.has('animal_feed', 1)),
         onPet: () {
           _animals.componentFor(animalId)?.triggerHappyReaction();
           _setFeedback('${data.name} is happy to see you!');
@@ -569,16 +626,20 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if (!_inventory.has(data.feedItemId, 1)) {
+    final feedId = _inventory.has('animal_feed', 1)
+        ? 'animal_feed'
+        : data.feedItemId;
+    if (!_inventory.has(feedId, 1)) {
       _setFeedback(
-        'You need ${AppTheme.formatDisplayId(data.feedItemId)} to fill ${enclosure.name}.',
+        'You need Animal Feed or ${AppTheme.formatDisplayId(data.feedItemId)} for ${enclosure.name}.',
       );
       return;
     }
 
-    final result = _animals.feedEnclosure(station.enclosureId, data.feedItemId);
+    final result = _animals.feedEnclosure(station.enclosureId, feedId);
     if (result.success) {
-      _inventory.remove(data.feedItemId, 1);
+      _inventory.remove(feedId, 1);
+      _world.reportQuestProgress(ObjectiveType.feedAnimal, 'any');
       _world.notifyHud();
       _saveGameState();
     }
@@ -591,16 +652,22 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final data = _animals.dataFor(state.type);
     if (data == null) return;
 
-    if (!_inventory.has(data.feedItemId, 1)) {
+    final feedId =
+        (data.category == AnimalCategory.farm &&
+            _inventory.has('animal_feed', 1))
+        ? 'animal_feed'
+        : data.feedItemId;
+    if (!_inventory.has(feedId, 1)) {
       _setFeedback(
-        'You need ${AppTheme.formatDisplayId(data.feedItemId)} to feed ${data.name}.',
+        'You need Animal Feed or ${AppTheme.formatDisplayId(data.feedItemId)} to feed ${data.name}.',
       );
       return;
     }
 
-    final result = _animals.feedAnimal(animalId, data.feedItemId);
+    final result = _animals.feedAnimal(animalId, feedId);
     if (result.success) {
-      _inventory.remove(data.feedItemId, 1);
+      _inventory.remove(feedId, 1);
+      _world.reportQuestProgress(ObjectiveType.feedAnimal, 'any');
       _world.notifyHud();
       _saveGameState();
     }
@@ -611,6 +678,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final result = _animals.collectProduct(animalId);
     if (result.success) {
       _inventory.add(result.itemId, result.quantity);
+      _world.reportQuestProgress(ObjectiveType.collectProduct, result.itemId);
       _world.notifyHud();
       _saveGameState();
     }
@@ -676,12 +744,277 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           itemRegistry: _world.itemRegistry,
           economy: _economy,
           selling: _selling,
+          onEatFood: (itemId) {
+            final res = _world.eatFood(itemId);
+            if (res.success) {
+              _world.reportQuestProgress(ObjectiveType.eatFood, itemId);
+              _saveGameState();
+            }
+            return res.message;
+          },
           onClose: () => Navigator.pop(context),
         ),
       ),
     );
     _world.notifyHud();
     _saveGameState();
+  }
+
+  Future<void> _openStorage() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => StorageScreen(
+          storage: _world.farmStorage,
+          inventory: _inventory,
+          itemRegistry: _world.itemRegistry,
+          onChanged: () {
+            _world.notifyHud();
+            _saveGameState();
+          },
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+    _world.notifyHud();
+    _saveGameState();
+  }
+
+  Future<void> _openSupermarket() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => SupermarketScreen(
+          inventory: _inventory,
+          itemRegistry: _world.itemRegistry,
+          economy: _economy,
+          unlockedPlotTier: _world.unlockedPlotTier,
+          hoeTier: _world.hoeTier,
+          wateringTier: _world.wateringTier,
+          onExpandFarmLand: _world.expandFarmLand,
+          onUpgradeHoe: () => _world.upgradeTool(ToolType.hoe),
+          onUpgradeWateringCan: () => _world.upgradeTool(ToolType.wateringCan),
+          onPurchased: (itemId, qty) {
+            _world.reportQuestProgress(ObjectiveType.buyItem, itemId, qty);
+            _world.notifyHud();
+          },
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+    _world.notifyHud();
+    _saveGameState();
+  }
+
+  Future<void> _openMarketStall() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => MarketScreen(
+          economy: _economy,
+          selling: _selling,
+          onSold: (itemId, qty, earnings) {
+            _world.reportQuestProgress(ObjectiveType.sellItem, itemId, qty);
+            _world.reportQuestProgress(
+              ObjectiveType.earnCoins,
+              'coins',
+              earnings,
+            );
+            _world.notifyHud();
+            _saveGameState();
+          },
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+    _world.notifyHud();
+    _saveGameState();
+  }
+
+  Future<void> _openHiringOffice() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => HiringScreen(
+          workersFeature: _world.workersFeature,
+          economy: _economy,
+          farmStage: _world.farmStage,
+          onHireWorker: _world.hireWorker,
+          onChanged: () {
+            _world.notifyHud();
+            _saveGameState();
+          },
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+    _world.notifyHud();
+    _saveGameState();
+  }
+
+  Future<void> _openRestaurant() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => RestaurantScreen(
+          economy: _economy,
+          inventory: _inventory,
+          itemRegistry: _world.itemRegistry,
+          energy: _world.energy,
+          onRestoreEnergy: _world.restoreEnergy,
+          onChanged: () {
+            _world.notifyHud();
+            _saveGameState();
+          },
+          onClose: () => Navigator.pop(context),
+        ),
+      ),
+    );
+    _world.notifyHud();
+    _saveGameState();
+  }
+
+  void _openBankDialog() {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.account_balance, color: CozyPalette.honeyGold),
+              SizedBox(width: 8),
+              Text('Town Bank'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Wallet: ${_economy.coins} coins'),
+              Text(
+                'Bank Savings: ${_world.bankCoins} coins',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: CozyPalette.forestGreen,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: _economy.coins >= 50
+                        ? () {
+                            final r = _world.depositToBank(50);
+                            setDlgState(() {});
+                            _setFeedback(r.message);
+                            _saveGameState();
+                          }
+                        : null,
+                    child: const Text('Deposit 50'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _world.bankCoins >= 50
+                        ? () {
+                            final r = _world.withdrawFromBank(50);
+                            setDlgState(() {});
+                            _setFeedback(r.message);
+                            _saveGameState();
+                          }
+                        : null,
+                    child: const Text('Withdraw 50'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() => _dialogOpen = false);
+  }
+
+  void _openClinicDialog() {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.local_hospital, color: CozyPalette.terracotta),
+            SizedBox(width: 8),
+            Text('Town Clinic'),
+          ],
+        ),
+        content: Text(
+          'Current Energy: ${_world.energy}%\nTake a quick first-aid rest (free up to 50%) or a full tonic checkup (15 coins, 100%).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+          OutlinedButton(
+            onPressed: _world.energy < 50
+                ? () {
+                    _world.restoreEnergy(50 - _world.energy);
+                    Navigator.pop(ctx);
+                    _setFeedback('Clinic first-aid restored energy to 50%!');
+                    _saveGameState();
+                  }
+                : null,
+            child: const Text('First Aid (Free)'),
+          ),
+          ElevatedButton(
+            onPressed: _economy.canAfford(15) && _world.energy < 100
+                ? () {
+                    _economy.removeCoins(15);
+                    _world.restoreEnergy(100);
+                    Navigator.pop(ctx);
+                    _setFeedback('Full clinic checkup! Energy 100%.');
+                    _saveGameState();
+                  }
+                : null,
+            child: const Text('Checkup (15c)'),
+          ),
+        ],
+      ),
+    ).whenComplete(() => _dialogOpen = false);
+  }
+
+  void _openPoliceDialog() {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.local_police, color: Color(0xFF335C81)),
+            SizedBox(width: 8),
+            Text('Police Station'),
+          ],
+        ),
+        content: const Text(
+          'Town Safety Report: All neighborhoods, farms, and shops are peaceful today.\n\nTip: Keep enclosure gates closed when not inside so pets and livestock stay tidy.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    ).whenComplete(() => _dialogOpen = false);
   }
 
   Future<void> _openQuests() async {
@@ -744,7 +1077,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       try {
         final customization = ServiceLocator.instance
             .singleton<CharacterCustomizationFeature>();
-        _world.playerFeature.setAppearance(customization.appearance);
+        _world.setPlayerAppearance(customization.appearance);
         _saveGameState();
         _setFeedback('Character look updated!');
       } catch (_) {}
@@ -784,6 +1117,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         ),
         actions: [
           TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _world.isPaused = false;
+              _openBeginnerGuide(markCompleteOnClose: false);
+            },
+            child: const Text('Guide & Tips'),
+          ),
+          TextButton(
             onPressed: () async {
               await _saveGameState(showFeedback: true);
               if (dialogContext.mounted) {
@@ -816,22 +1157,86 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _openBeginnerGuide({required bool markCompleteOnClose}) {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    _world.isPaused = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.explore_rounded, color: CozyPalette.meadowGreen),
+            const SizedBox(width: 8),
+            Expanded(child: Text("Welcome, ${_world.playerName}!")),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: const SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '1. Move & Interact: Use the bottom-left joystick to walk and tap Interact when a golden prompt appears.',
+                  style: TextStyle(fontSize: 13, height: 1.35),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  '2. Farmhouse & Storage: Enter your farmhouse to sleep (advance day & save), cook meals, or check Farm Storage.',
+                  style: TextStyle(fontSize: 13, height: 1.35),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  '3. Farm & Animals: Till soil, plant seeds, water crops, and feed hens, cows, sheep, goats, ducks, and rabbits.',
+                  style: TextStyle(fontSize: 13, height: 1.35),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  '4. Town & Workers: Walk east to visit neighbors, fish at the pond, sell at the Market Stall, shop at the Supermarket, and hire workers!',
+                  style: TextStyle(fontSize: 13, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              if (markCompleteOnClose) {
+                _world.tutorialCompleted = true;
+                _saveGameState();
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text("Let's Play!"),
+          ),
+        ],
+      ),
+    ).whenComplete(() {
+      _dialogOpen = false;
+      _world.isPaused = false;
+    });
+  }
+
   void _onSelectHoe() {
     _farming.selectTool(ToolType.hoe);
     _world.notifyHud();
-    _setFeedback('Hoe selected. Walk near soil and tap Interact to till.');
+    _setFeedback('Hoe ready. Tap Interact on soil.');
   }
 
   void _onSelectWateringCan() {
     _farming.selectTool(ToolType.wateringCan);
     _world.notifyHud();
-    _setFeedback('Watering can selected. Tap Interact near planted crops.');
+    _setFeedback('Watering can ready. Tap Interact on crops.');
   }
 
   void _onSelectHarvest() {
     _farming.selectTool(ToolType.harvest);
     _world.notifyHud();
-    _setFeedback('Harvest tool selected. Tap Interact on mature crops.');
+    _setFeedback('Harvest ready. Tap Interact on ripe crops.');
   }
 
   void _onSelectSeed(String seedItemId) {
@@ -887,7 +1292,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 interactionLabel: prompt?.label,
                 objectiveLabel: objective?.label,
                 objectiveAngle: objectiveAngle,
-                interiorTitle: world.activeInterior?.title,
+                interiorTitle: world.activeInteriorTitle,
                 onDirectionChanged: _onDirectionChanged,
                 onInteract: _onInteract,
                 onInventory: _openInventory,

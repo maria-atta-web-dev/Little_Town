@@ -5,11 +5,19 @@ import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/features/cooking/cooking.dart';
 import 'package:my_little_town/features/crafting/crafting.dart';
 import 'package:my_little_town/features/economy/economy.dart';
+import 'package:my_little_town/features/economy/selling.dart';
 import 'package:my_little_town/features/farming/farming_system.dart';
 import 'package:my_little_town/features/inventory/inventory.dart';
 import 'package:my_little_town/features/player/player_model.dart';
+import 'package:my_little_town/features/storage/storage.dart';
+import 'package:my_little_town/features/workers/workers.dart';
 import 'package:my_little_town/presentation/screens/cooking_screen/cooking_screen.dart';
 import 'package:my_little_town/presentation/screens/crafting_screen/crafting_screen.dart';
+import 'package:my_little_town/presentation/screens/hiring_screen/hiring_screen.dart';
+import 'package:my_little_town/presentation/screens/market_screen/market_screen.dart';
+import 'package:my_little_town/presentation/screens/restaurant_screen/restaurant_screen.dart';
+import 'package:my_little_town/presentation/screens/storage_screen/storage_screen.dart';
+import 'package:my_little_town/presentation/screens/supermarket_screen/supermarket_screen.dart';
 import 'package:my_little_town/presentation/screens/widgets/game_hud.dart';
 import 'package:my_little_town/presentation/screens/widgets/virtual_joystick.dart';
 
@@ -157,6 +165,82 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Cook'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Supermarket, Market, Restaurant, Storage, and Hiring fit 360x820 without overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final itemRegistry = createDefaultItemRegistry();
+      final inventory = InventoryFeatureImpl();
+      for (final item in itemRegistry.allItems) {
+        inventory.registerItem(item);
+      }
+      inventory.add('turnip', 3);
+      final economy = EconomyFeatureImpl(initialCoins: 500)..initialize();
+      final selling = SellingFeatureImpl(
+        economy: economy,
+        inventory: inventory,
+        itemRegistry: itemRegistry,
+      );
+      final storage = FarmStorageImpl()..depositDirect('animal_product_egg', 2);
+      final workers = WorkersFeatureImpl();
+
+      for (final screen in <Widget>[
+        SupermarketScreen(
+          inventory: inventory,
+          itemRegistry: itemRegistry,
+          economy: economy,
+          unlockedPlotTier: 1,
+          hoeTier: 1,
+          wateringTier: 1,
+          onExpandFarmLand: () => (success: true, message: 'ok'),
+          onUpgradeHoe: () => (success: true, message: 'ok'),
+          onUpgradeWateringCan: () => (success: true, message: 'ok'),
+          onPurchased: (_, _) {},
+          onClose: () {},
+        ),
+        MarketScreen(
+          economy: economy,
+          selling: selling,
+          onSold: (_, _, _) {},
+          onClose: () {},
+        ),
+        RestaurantScreen(
+          economy: economy,
+          inventory: inventory,
+          itemRegistry: itemRegistry,
+          energy: 60,
+          onRestoreEnergy: (_) {},
+          onChanged: () {},
+          onClose: () {},
+        ),
+        StorageScreen(
+          storage: storage,
+          inventory: inventory,
+          itemRegistry: itemRegistry,
+          onChanged: () {},
+          onClose: () {},
+        ),
+        HiringScreen(
+          workersFeature: workers,
+          economy: economy,
+          farmStage: 2,
+          onHireWorker: (entry) => workers.hireWorker(entry, economy, 2),
+          onChanged: () {},
+          onClose: () {},
+        ),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.light, home: screen),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 }

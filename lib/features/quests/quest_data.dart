@@ -24,6 +24,15 @@ enum ObjectiveType {
   talkToNpc,
   giveGift,
   earnCoins,
+  feedAnimal,
+  collectProduct,
+  sellItem,
+  buyItem,
+  enterBuilding,
+  hireWorker,
+  waterCrop,
+  eatFood,
+  sleepDay,
 }
 
 /// A single objective within a quest.
@@ -290,6 +299,168 @@ class QuestRegistry {
 /// Creates the default quest registry with sample playable quests.
 QuestRegistry createDefaultQuestRegistry() {
   final registry = QuestRegistry();
+
+  registry.register(
+    QuestData(
+      id: 'story_day_1',
+      title: 'Day 1: A New Beginning',
+      description: 'Visit your farmhouse, meet Mara, care for hens, and sell at the market.',
+      type: QuestType.mainStory,
+      questGiverId: 'story_chain',
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.talkToNpc,
+          targetId: 'npc_mayor_mara',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.feedAnimal,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.sellItem,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(
+        coins: 60,
+        experience: 20,
+        items: {'seed_carrot': 3, 'animal_feed': 3},
+      ),
+      unlockQuests: ['story_day_2'],
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'story_day_2',
+      title: 'Day 2: A Growing Farm',
+      description: 'Water 2 crops and harvest a fresh crop from your farm.',
+      type: QuestType.mainStory,
+      questGiverId: 'story_chain',
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.waterCrop,
+          targetId: 'any',
+          targetQuantity: 2,
+        ),
+        QuestObjective(
+          type: ObjectiveType.harvestCrop,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(coins: 80, experience: 25, items: {'seed_turnip': 4}),
+      unlockQuests: ['story_day_3'],
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'story_day_3',
+      title: 'Day 3: Life by the Lake',
+      description: 'Catch a fish at the pond and sell it at the Market Stall.',
+      type: QuestType.mainStory,
+      questGiverId: 'story_chain',
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.catchFish,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.sellItem,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(
+        coins: 90,
+        experience: 30,
+        items: {'fishing_bait': 2},
+      ),
+      unlockQuests: ['story_day_4'],
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'story_day_4',
+      title: 'Day 4: A Busy Town',
+      description:
+          'Visit the Supermarket to buy supplies and stop by the Cozy Bistro.',
+      type: QuestType.mainStory,
+      questGiverId: 'story_chain',
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.enterBuilding,
+          targetId: 'supermarket',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.buyItem,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.enterBuilding,
+          targetId: 'restaurant',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(
+        coins: 100,
+        experience: 35,
+        items: {'meal_pancakes': 1},
+      ),
+      unlockQuests: ['story_day_5'],
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'story_day_5',
+      title: 'Day 5: Growing Together',
+      description:
+          'Collect animal products, harvest crops, and gift a neighbor.',
+      type: QuestType.mainStory,
+      questGiverId: 'story_chain',
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.collectProduct,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.harvestCrop,
+          targetId: 'any',
+          targetQuantity: 2,
+        ),
+      ],
+      reward: QuestReward(coins: 140, experience: 45),
+      unlockQuests: ['story_day_6'],
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'story_day_6',
+      title: 'Day 6: Farm Business',
+      description: 'Visit the Hiring Office and hire your first farm worker.',
+      type: QuestType.mainStory,
+      questGiverId: 'story_chain',
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.hireWorker,
+          targetId: 'any',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(coins: 200, experience: 60),
+    ),
+  );
 
   registry.register(
     QuestData(

@@ -205,6 +205,16 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       position: Vector2(456, 492),
     );
     spawnAnimal(
+      id: 'animal_rooster_1',
+      type: AnimalType.rooster,
+      position: Vector2(464, 464),
+    );
+    spawnAnimal(
+      id: 'animal_chick_1',
+      type: AnimalType.chick,
+      position: Vector2(422, 468),
+    );
+    spawnAnimal(
       id: 'animal_sheep_1',
       type: AnimalType.sheep,
       position: Vector2(428, 608),
@@ -213,6 +223,21 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       id: 'animal_cow_1',
       type: AnimalType.cow,
       position: Vector2(448, 748),
+    );
+    spawnAnimal(
+      id: 'animal_goat_1',
+      type: AnimalType.goat,
+      position: Vector2(256, 744),
+    );
+    spawnAnimal(
+      id: 'animal_duck_1',
+      type: AnimalType.duck,
+      position: Vector2(432, 854),
+    );
+    spawnAnimal(
+      id: 'animal_rabbit_1',
+      type: AnimalType.rabbit,
+      position: Vector2(256, 862),
     );
     spawnAnimal(
       id: 'animal_dog_1',
@@ -224,6 +249,27 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       type: AnimalType.cat,
       position: Vector2(305, 305),
     );
+  }
+
+  /// Ensures newly added animal species are spawned when loading older saves.
+  void ensureMissingSpeciesPopulated() {
+    final starterSpecs = <({String id, AnimalType type, Vector2 pos})>[
+      (
+        id: 'animal_rooster_1',
+        type: AnimalType.rooster,
+        pos: Vector2(464, 464),
+      ),
+      (id: 'animal_chick_1', type: AnimalType.chick, pos: Vector2(422, 468)),
+      (id: 'animal_goat_1', type: AnimalType.goat, pos: Vector2(256, 744)),
+      (id: 'animal_duck_1', type: AnimalType.duck, pos: Vector2(432, 854)),
+      (id: 'animal_rabbit_1', type: AnimalType.rabbit, pos: Vector2(256, 862)),
+    ];
+    for (final spec in starterSpecs) {
+      final hasType = _components.values.any((c) => c.type == spec.type);
+      if (!hasType && !_components.containsKey(spec.id)) {
+        spawnAnimal(id: spec.id, type: spec.type, position: spec.pos);
+      }
+    }
   }
 
   @override
@@ -325,6 +371,14 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     }
   }
 
+  bool _acceptsFeed(AnimalData data, String feedItemId) {
+    if (feedItemId == data.feedItemId) return true;
+    if (data.category == AnimalCategory.farm && feedItemId == 'animal_feed') {
+      return true;
+    }
+    return false;
+  }
+
   /// Adds feed to an enclosure's feeding station and triggers eating.
   FeedResult feedEnclosure(String enclosureId, String feedItemId) {
     final enclosure = _enclosures.byId(enclosureId);
@@ -337,7 +391,7 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       );
     }
     final data = _registry.dataFor(enclosure.animalType);
-    if (data == null || feedItemId != data.feedItemId) {
+    if (data == null || !_acceptsFeed(data, feedItemId)) {
       return const FeedResult(
         success: false,
         message: 'That feed cannot be placed here.',
@@ -348,14 +402,23 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     station.foodCharges += 2;
     for (final entry in _states.entries) {
       final state = entry.value;
+      final animalData = _registry.dataFor(state.type);
       if (state.enclosureId == enclosureId &&
           station.hasFood &&
           (state.careState == AnimalCareState.hungry ||
-              state.productionState == AnimalProductionState.needsFeeding)) {
+              (animalData != null &&
+                  animalData.produces &&
+                  state.productionState ==
+                      AnimalProductionState.needsFeeding))) {
         station.foodCharges--;
+        final canProduce = animalData?.produces ?? false;
         final updated = state.copyWith(
           careState: AnimalCareState.happy,
-          productionState: AnimalProductionState.readyToProduce,
+          productionState: canProduce
+              ? (state.productionState == AnimalProductionState.productReady
+                    ? AnimalProductionState.productReady
+                    : AnimalProductionState.readyToProduce)
+              : state.productionState,
           secondsSinceFed: 0,
           lastFedAt: DateTime.now(),
         );
@@ -392,7 +455,7 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       );
     }
 
-    if (feedItemId != data.feedItemId) {
+    if (!_acceptsFeed(data, feedItemId)) {
       return FeedResult(
         success: false,
         message: '${data.name} does not eat that.',
@@ -488,8 +551,11 @@ class AnimalsFeatureImpl implements AnimalsFeature {
   static String _productLabel(String itemId) {
     return switch (itemId) {
       'animal_product_egg' => 'Fresh Egg',
+      'animal_product_duck_egg' => 'Duck Egg',
       'animal_product_milk' => 'Fresh Milk',
+      'animal_product_goat_milk' => 'Goat Milk',
       'animal_product_wool' => 'Soft Wool',
+      'animal_product_rabbit_wool' => 'Angora Wool',
       _ => itemId,
     };
   }
@@ -523,6 +589,16 @@ class AnimalsFeatureImpl implements AnimalsFeature {
     return _states.values.map((s) => s.toJson()).toList();
   }
 
+  bool _isInsideAnyEnclosure(Vector2 pos) {
+    final offset = ui.Offset(pos.x, pos.y);
+    for (final enc in _enclosures.all) {
+      if (enc.bounds.inflate(8.0).contains(offset)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void animalStatesFromJson(List<Map<String, dynamic>> json) {
     if (json.isEmpty) return;
@@ -549,9 +625,12 @@ class AnimalsFeatureImpl implements AnimalsFeature {
           AnimalType.chicken => 4.0,
           _ => 3.0,
         };
-        final safePos = enclosure != null
+        var safePos = enclosure != null
             ? enclosure.clampToWalkable(parsed.position, padding: pad)
             : parsed.position;
+        if (enclosure == null && _isInsideAnyEnclosure(safePos)) {
+          safePos = data.homeLocation.clone();
+        }
         final safeHome = enclosure != null
             ? enclosure.clampToWalkable(
                 parsed.homeLocation ?? data.homeLocation,

@@ -34,6 +34,32 @@ class CharacterCustomizationFeatureImpl
     _appearance = appearance;
   }
 
+  static const List<String> _randomNames = <String>[
+    'Alex',
+    'Maya',
+    'Sam',
+    'Lily',
+    'Noah',
+    'Aria',
+    'Leo',
+    'Chloe',
+    'Omar',
+    'Zoe',
+    'Milo',
+    'Nora',
+  ];
+
+  @override
+  String randomizeName() {
+    var pick = _randomNames[_random.nextInt(_randomNames.length)];
+    if (pick == _appearance.name && _randomNames.length > 1) {
+      pick =
+          _randomNames[(_randomNames.indexOf(pick) + 1) % _randomNames.length];
+    }
+    _appearance = _appearance.copyWith(name: pick);
+    return pick;
+  }
+
   @override
   void randomize() {
     _appearance = CharacterAppearance(

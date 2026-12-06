@@ -474,13 +474,13 @@ NPCRegistry createDefaultNPCRegistry() {
       role: NPCRole.fisher,
       personality: NPCPersonality.curious,
       homeLocation: Vector2(592, 608),
-      preferredLocation: Vector2(522, 448),
-      assignedArea: const ui.Rect.fromLTWH(510, 408, 142, 214),
+      preferredLocation: Vector2(530, 448),
+      assignedArea: const ui.Rect.fromLTWH(520, 408, 132, 214),
       schedule: [
         ScheduleEntry(
           startSecond: 6 * 3600,
           endSecond: 10 * 3600,
-          location: Vector2(522, 448),
+          location: Vector2(530, 448),
           action: 'fishing',
         ),
         ScheduleEntry(
@@ -492,7 +492,7 @@ NPCRegistry createDefaultNPCRegistry() {
         ScheduleEntry(
           startSecond: 14 * 3600,
           endSecond: 17 * 3600,
-          location: Vector2(522, 448),
+          location: Vector2(530, 448),
           action: 'fishing',
         ),
         ScheduleEntry(

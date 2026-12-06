@@ -50,6 +50,9 @@ class FarmingSystem {
   /// Currently selected tool.
   SelectedTool selectedTool = SelectedTool();
 
+  int hoeTier = 1;
+  int wateringTier = 1;
+
   /// Selects [type] as the active tool.
   void selectTool(ToolType type) {
     selectedTool = SelectedTool(type: type);
@@ -76,11 +79,22 @@ class FarmingSystem {
       return FarmingActionResult.notInRange;
     }
 
-    if (plot.isPlanted) {
+    if (plot.isLocked || plot.isPlanted) {
       return FarmingActionResult.invalidState;
     }
 
     plot.till();
+    if (hoeTier >= 2) {
+      for (final neighbor in grid.plots) {
+        if (!neighbor.isLocked &&
+            !neighbor.isPlanted &&
+            !neighbor.isTilled &&
+            neighbor.gridY == plot.gridY &&
+            (neighbor.gridX - plot.gridX).abs() <= (hoeTier - 1)) {
+          neighbor.till();
+        }
+      }
+    }
     return FarmingActionResult.success;
   }
 
@@ -96,7 +110,7 @@ class FarmingSystem {
       return FarmingActionResult.notInRange;
     }
 
-    if (!plot.isTilled) {
+    if (plot.isLocked || !plot.isTilled) {
       return FarmingActionResult.notTilled;
     }
     if (plot.isPlanted) {
@@ -138,6 +152,17 @@ class FarmingSystem {
     }
 
     plot.water();
+    if (wateringTier >= 2) {
+      for (final neighbor in grid.plots) {
+        if (!neighbor.isLocked &&
+            neighbor.isPlanted &&
+            !neighbor.isWatered &&
+            (neighbor.gridX - plot.gridX).abs() <= (wateringTier - 1) &&
+            (neighbor.gridY - plot.gridY).abs() <= 1) {
+          neighbor.water();
+        }
+      }
+    }
     return FarmingActionResult.success;
   }
 
@@ -222,6 +247,7 @@ class FarmingSystem {
     FarmPlotComponent? nearest;
     var bestDist = 42.0;
     for (final plot in grid.plots) {
+      if (plot.isLocked) continue;
       final center = plot.hitbox.center;
       final dx = center.dx - worldPosition.x;
       final dy = center.dy - worldPosition.y;

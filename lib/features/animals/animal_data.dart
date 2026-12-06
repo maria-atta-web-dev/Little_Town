@@ -1,7 +1,18 @@
 import 'package:vector_math/vector_math.dart';
 
 /// Type of animal in the game.
-enum AnimalType { chicken, cow, sheep, dog, cat }
+enum AnimalType {
+  chicken,
+  cow,
+  sheep,
+  dog,
+  cat,
+  rooster,
+  chick,
+  goat,
+  duck,
+  rabbit,
+}
 
 /// Whether an animal is a farm animal or a pet.
 enum AnimalCategory { farm, pet }
@@ -219,9 +230,9 @@ AnimalRegistry createDefaultAnimalRegistry() {
     AnimalData(
       type: AnimalType.chicken,
       category: AnimalCategory.farm,
-      name: 'Chicken',
+      name: 'Hen',
       enclosureId: 'enclosure_chicken',
-      homeLocation: Vector2(436, 480),
+      homeLocation: Vector2(436, 466),
       wanderRange: 44.0,
       walkSpeed: 26.0,
       feedItemId: 'material_fiber',
@@ -233,11 +244,43 @@ AnimalRegistry createDefaultAnimalRegistry() {
   );
   registry.register(
     AnimalData(
+      type: AnimalType.rooster,
+      category: AnimalCategory.farm,
+      name: 'Rooster',
+      enclosureId: 'enclosure_chicken',
+      homeLocation: Vector2(462, 472),
+      wanderRange: 44.0,
+      walkSpeed: 28.0,
+      feedItemId: 'material_fiber',
+      produceItemId: '',
+      produceIntervalSeconds: 0,
+      hungerIntervalSeconds: 2400,
+      description: 'A proud rooster that watches over the poultry yard.',
+    ),
+  );
+  registry.register(
+    AnimalData(
+      type: AnimalType.chick,
+      category: AnimalCategory.farm,
+      name: 'Chick',
+      enclosureId: 'enclosure_chicken',
+      homeLocation: Vector2(416, 474),
+      wanderRange: 38.0,
+      walkSpeed: 30.0,
+      feedItemId: 'material_fiber',
+      produceItemId: '',
+      produceIntervalSeconds: 0,
+      hungerIntervalSeconds: 2400,
+      description: 'A cheerful fluffy chick hopping near the coop.',
+    ),
+  );
+  registry.register(
+    AnimalData(
       type: AnimalType.cow,
       category: AnimalCategory.farm,
       name: 'Cow',
       enclosureId: 'enclosure_cow',
-      homeLocation: Vector2(452, 745),
+      homeLocation: Vector2(448, 724),
       wanderRange: 54.0,
       walkSpeed: 16.0,
       feedItemId: 'material_fiber',
@@ -253,7 +296,7 @@ AnimalRegistry createDefaultAnimalRegistry() {
       category: AnimalCategory.farm,
       name: 'Sheep',
       enclosureId: 'enclosure_sheep',
-      homeLocation: Vector2(436, 610),
+      homeLocation: Vector2(436, 594),
       wanderRange: 44.0,
       walkSpeed: 20.0,
       feedItemId: 'material_fiber',
@@ -261,6 +304,54 @@ AnimalRegistry createDefaultAnimalRegistry() {
       produceIntervalSeconds: 1080,
       hungerIntervalSeconds: 3600,
       description: 'A fluffy sheep that grows soft wool when fed.',
+    ),
+  );
+  registry.register(
+    AnimalData(
+      type: AnimalType.goat,
+      category: AnimalCategory.farm,
+      name: 'Goat',
+      enclosureId: 'enclosure_goat',
+      homeLocation: Vector2(256, 744),
+      wanderRange: 42.0,
+      walkSpeed: 22.0,
+      feedItemId: 'material_fiber',
+      produceItemId: 'animal_product_goat_milk',
+      produceIntervalSeconds: 720,
+      hungerIntervalSeconds: 3000,
+      description: 'A playful goat that produces rich goat milk when fed.',
+    ),
+  );
+  registry.register(
+    AnimalData(
+      type: AnimalType.duck,
+      category: AnimalCategory.farm,
+      name: 'Duck',
+      enclosureId: 'enclosure_duck',
+      homeLocation: Vector2(432, 854),
+      wanderRange: 44.0,
+      walkSpeed: 24.0,
+      feedItemId: 'material_fiber',
+      produceItemId: 'animal_product_duck_egg',
+      produceIntervalSeconds: 600,
+      hungerIntervalSeconds: 2400,
+      description: 'A happy duck that lays duck eggs beside its pond.',
+    ),
+  );
+  registry.register(
+    AnimalData(
+      type: AnimalType.rabbit,
+      category: AnimalCategory.farm,
+      name: 'Rabbit',
+      enclosureId: 'enclosure_rabbit',
+      homeLocation: Vector2(256, 862),
+      wanderRange: 40.0,
+      walkSpeed: 30.0,
+      feedItemId: 'material_fiber',
+      produceItemId: 'animal_product_rabbit_wool',
+      produceIntervalSeconds: 660,
+      hungerIntervalSeconds: 2600,
+      description: 'A gentle angora rabbit that sheds silky wool when fed.',
     ),
   );
   registry.register(
