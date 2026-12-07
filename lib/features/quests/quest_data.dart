@@ -556,3 +556,105 @@ QuestRegistry createDefaultQuestRegistry() {
 
   return registry;
 }
+
+/// Registers cooperative Living Neighbourhood community quests into [registry].
+void registerCommunityQuests(QuestRegistry registry) {
+  registry.register(
+    QuestData(
+      id: 'quest_community_garden',
+      title: 'Blossoming Community Garden',
+      description:
+          'Help Elsa water the Community Garden bed and tend 2 farm crops.',
+      questGiverId: 'npc_gardener_elsa',
+      type: QuestType.villagerRequest,
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.waterCrop,
+          targetId: 'community_garden',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.waterCrop,
+          targetId: 'any',
+          targetQuantity: 2,
+        ),
+      ],
+      reward: QuestReward(
+        coins: 55,
+        experience: 20,
+        items: {'seed_strawberry': 2},
+      ),
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'quest_community_delivery',
+      title: 'Fresh Harvest for Nadia',
+      description: 'Harvest 2 fresh crops or orchard fruits and share a gift with Nadia.',
+      questGiverId: 'npc_baker_nadia',
+      type: QuestType.villagerRequest,
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.harvestCrop,
+          targetId: 'any',
+          targetQuantity: 2,
+        ),
+        QuestObjective(
+          type: ObjectiveType.giveGift,
+          targetId: 'npc_baker_nadia',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(coins: 75, experience: 25, items: {'food_bread': 2}),
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'quest_community_park_timber',
+      title: 'Bench & Park Upkeep',
+      description:
+          'Craft a wooden fence or bench slat for Sam and check in with him.',
+      questGiverId: 'npc_carpenter_sam',
+      type: QuestType.villagerRequest,
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.craftItem,
+          targetId: 'wooden_fence',
+          targetQuantity: 1,
+        ),
+        QuestObjective(
+          type: ObjectiveType.talkToNpc,
+          targetId: 'npc_carpenter_sam',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(coins: 60, experience: 18),
+    ),
+  );
+
+  registry.register(
+    QuestData(
+      id: 'quest_community_helpers_care',
+      title: 'Caring for Farm & Park',
+      description:
+          'Feed 2 animals on your farm and say hello to Sara in the safe park.',
+      questGiverId: 'npc_resident_ayesha',
+      type: QuestType.villagerRequest,
+      objectives: [
+        QuestObjective(
+          type: ObjectiveType.feedAnimal,
+          targetId: 'any',
+          targetQuantity: 2,
+        ),
+        QuestObjective(
+          type: ObjectiveType.talkToNpc,
+          targetId: 'npc_child_sara',
+          targetQuantity: 1,
+        ),
+      ],
+      reward: QuestReward(coins: 65, experience: 20, items: {'feed_hay': 2}),
+    ),
+  );
+}

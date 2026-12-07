@@ -57,12 +57,11 @@ class CookingFeatureImpl implements CookingFeature {
   CookingFeatureImpl({
     required this._registry,
     required this._inventory,
-    required this._economy,
+    required EconomyFeature economy,
   });
 
   final CookingRecipeRegistry _registry;
   final InventoryFeature _inventory;
-  final EconomyFeature _economy;
 
   final Map<String, CookingRecipeState> _states =
       <String, CookingRecipeState>{};
@@ -146,13 +145,34 @@ class CookingFeatureImpl implements CookingFeature {
       }
     }
 
+    final invImpl = _inventory;
+    final outputDef = _inventory.itemDefinition(data.outputItemId);
+    if (invImpl is InventoryFeatureImpl) {
+      if (!invImpl.canFitAll(
+        data.outputItemId,
+        data.outputQuantity,
+        outputDef,
+      )) {
+        return const CookResult(
+          success: false,
+          message: 'Your Bag is full! Make space before cooking.',
+        );
+      }
+    } else if (_inventory.quantityOf(data.outputItemId) == 0 &&
+        _inventory.isFull) {
+      return const CookResult(
+        success: false,
+        message: 'Your Bag is full! Make space before cooking.',
+      );
+    }
+
     // Consume ingredients
     for (final ingredient in data.ingredients) {
       _inventory.remove(ingredient.itemId, ingredient.quantity);
     }
 
     // Add output
-    _inventory.add(data.outputItemId, data.outputQuantity);
+    _inventory.add(data.outputItemId, data.outputQuantity, outputDef);
 
     // Update state
     _states[recipeId] = state.copyWith(timesCooked: state.timesCooked + 1);

@@ -24,6 +24,8 @@ class CookingScreen extends StatefulWidget {
 }
 
 class _CookingScreenState extends State<CookingScreen> {
+  bool _cooking = false;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -194,19 +196,25 @@ class _CookingScreenState extends State<CookingScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14),
       ),
       onPressed: () {
-        final result = widget.cookingFeature.cook(recipe.id);
-        if (result.success) {
-          widget.onDishCooked?.call(result.energyRestored);
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(result.message)));
-          setState(() {});
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result.message),
-              backgroundColor: Colors.red,
-            ),
-          );
+        if (_cooking) return;
+        _cooking = true;
+        try {
+          final result = widget.cookingFeature.cook(recipe.id);
+          if (result.success) {
+            widget.onDishCooked?.call(result.energyRestored);
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(result.message)));
+            setState(() {});
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(result.message),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        } finally {
+          _cooking = false;
         }
       },
       child: const Text('Cook'),

@@ -5,6 +5,8 @@ import 'package:my_little_town/app/app_router.dart';
 import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/core/services/service_locator.dart';
 import 'package:my_little_town/features/character_customization/character_customization.dart';
+import 'package:my_little_town/features/player/character_renderer.dart';
+import 'package:my_little_town/features/player/player_model.dart';
 
 /// Responsive character creation & customization screen with live procedural
 /// preview and immediate state persistence via Hive.
@@ -264,23 +266,94 @@ class _CharacterCustomizationScreenState
                       ),
                       _buildSection(
                         context,
-                        title: 'Eye Color',
+                        title: 'Face & Eyes',
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Wrap(
-                              spacing: 12,
-                              runSpacing: 12,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (final color
-                                    in CustomizationPresets.allEyeColors)
-                                  _buildColorSwatch(
-                                    color: _eyeColorColor(color),
-                                    selected: appearance.eyeColor == color,
-                                    onTap: () => _updateAppearance(
-                                      appearance.copyWith(eyeColor: color),
-                                    ),
-                                  ),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 12,
+                                  children: [
+                                    for (final color
+                                        in CustomizationPresets.allEyeColors)
+                                      _buildColorSwatch(
+                                        color:
+                                            StylizedCharacterRenderer.eyeColorFor(
+                                              color,
+                                            ),
+                                        selected: appearance.eyeColor == color,
+                                        onTap: () => _updateAppearance(
+                                          appearance.copyWith(eyeColor: color),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: CustomizationPresets.allFaceShapes
+                                      .map(
+                                        (shape) => _buildOptionChip(
+                                          value: shape,
+                                          selected: appearance.faceShape,
+                                          label:
+                                              CustomizationPresets.faceShapeLabel(
+                                                shape,
+                                              ),
+                                          onSelected: (v) => _updateAppearance(
+                                            appearance.copyWith(faceShape: v),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: CustomizationPresets.allEyeStyles
+                                      .map(
+                                        (style) => _buildOptionChip(
+                                          value: style,
+                                          selected: appearance.eyeStyle,
+                                          label:
+                                              CustomizationPresets.eyeStyleLabel(
+                                                style,
+                                              ),
+                                          onSelected: (v) => _updateAppearance(
+                                            appearance.copyWith(eyeStyle: v),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: CustomizationPresets
+                                      .allEyebrowStyles
+                                      .map(
+                                        (brow) => _buildOptionChip(
+                                          value: brow,
+                                          selected: appearance.eyebrowStyle,
+                                          label:
+                                              CustomizationPresets.eyebrowStyleLabel(
+                                                brow,
+                                              ),
+                                          onSelected: (v) => _updateAppearance(
+                                            appearance.copyWith(
+                                              eyebrowStyle: v,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
                               ],
                             ),
                           ),
@@ -536,54 +609,11 @@ class _CharacterCustomizationScreenState
     );
   }
 
-  Color _skinToneColor(SkinTone tone) {
-    switch (tone) {
-      case SkinTone.fair:
-        return const Color(0xFFFAE3D0);
-      case SkinTone.light:
-        return const Color(0xFFE8BEA0);
-      case SkinTone.medium:
-        return const Color(0xFFD4A373);
-      case SkinTone.tan:
-        return const Color(0xFFBC875C);
-      case SkinTone.deep:
-        return const Color(0xFF8D5543);
-    }
-  }
+  Color _skinToneColor(SkinTone tone) =>
+      StylizedCharacterRenderer.skinToneColor(tone);
 
-  Color _hairColorColor(HairColor color) {
-    switch (color) {
-      case HairColor.black:
-        return const Color(0xFF1A1A1A);
-      case HairColor.brown:
-        return const Color(0xFF5C3A21);
-      case HairColor.blonde:
-        return const Color(0xFFE8C56A);
-      case HairColor.red:
-        return const Color(0xFFC04838);
-      case HairColor.gray:
-        return const Color(0xFFA8A8A8);
-      case HairColor.auburn:
-        return const Color(0xFF8B4513);
-    }
-  }
-
-  Color _eyeColorColor(EyeColor color) {
-    switch (color) {
-      case EyeColor.brown:
-        return const Color(0xFF5C3A21);
-      case EyeColor.blue:
-        return const Color(0xFF4A90D9);
-      case EyeColor.green:
-        return const Color(0xFF4CAF50);
-      case EyeColor.hazel:
-        return const Color(0xFF8B6B2E);
-      case EyeColor.gray:
-        return const Color(0xFF808080);
-      case EyeColor.amber:
-        return const Color(0xFFFFBF00);
-    }
-  }
+  Color _hairColorColor(HairColor color) =>
+      StylizedCharacterRenderer.hairColorFor(color);
 }
 
 class _CharacterPainter extends CustomPainter {
@@ -593,207 +623,17 @@ class _CharacterPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final bodyPaint = Paint();
-    final hairPaint = Paint();
-    final outfitPaint = Paint();
-    final facePaint = Paint();
-    final eyePaint = Paint();
-
-    final bodyScale = switch (appearance.bodyPreset) {
-      BodyPreset.masculine => 1.1,
-      BodyPreset.feminine => 0.9,
-      BodyPreset.neutral => 1.0,
-    };
-
-    final skin = _skinColor(appearance.skinTone);
-    final hair = _hairColor(appearance.hairColor);
-    final outfit = _outfitColor(appearance.outfit);
-
-    bodyPaint.color = const Color(0xFF2B3A5A);
-    canvas.drawRect(
-      Rect.fromLTWH(cx - 14, size.height - 34, 12, 28),
-      bodyPaint,
+    final unit = (size.height / 11.2).clamp(10.0, 18.0);
+    StylizedCharacterRenderer.renderCharacter(
+      canvas: canvas,
+      cx: size.width / 2,
+      baseY: size.height - 6.0,
+      unit: unit,
+      appearance: appearance,
+      direction: PlayerDirection.down,
+      state: PlayerAnimationState.idle,
+      animationTimer: 0.4,
     );
-    canvas.drawRect(Rect.fromLTWH(cx + 2, size.height - 34, 12, 28), bodyPaint);
-
-    final torsoW = 36 * bodyScale;
-    outfitPaint.color = outfit;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx, size.height - 54),
-          width: torsoW,
-          height: 44,
-        ),
-        const Radius.circular(6),
-      ),
-      outfitPaint,
-    );
-
-    if (appearance.outfit == Outfit.dress) {
-      canvas.drawRect(
-        Rect.fromLTWH(cx - 20, size.height - 40, 40, 16),
-        outfitPaint,
-      );
-    }
-
-    bodyPaint.color = skin;
-    canvas.drawRect(
-      Rect.fromLTWH(cx - torsoW / 2 - 10, size.height - 72, 10, 32),
-      bodyPaint,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(cx + torsoW / 2, size.height - 72, 10, 32),
-      bodyPaint,
-    );
-
-    const headR = 20.0;
-    final headCy = size.height - 98;
-    canvas.drawCircle(Offset(cx, headCy), headR, bodyPaint);
-
-    hairPaint.color = hair;
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(cx, headCy - 2), radius: headR + 2),
-      3.14159,
-      3.14159,
-      true,
-      hairPaint,
-    );
-    if (appearance.hairStyle == HairStyle.long ||
-        appearance.hairStyle == HairStyle.medium) {
-      final h = appearance.hairStyle == HairStyle.long ? 40.0 : 24.0;
-      canvas.drawRect(
-        Rect.fromLTWH(cx - headR - 3, headCy - 6, 6, h),
-        hairPaint,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(cx + headR - 3, headCy - 6, 6, h),
-        hairPaint,
-      );
-    } else if (appearance.hairStyle == HairStyle.bun ||
-        appearance.hairStyle == HairStyle.ponytail) {
-      canvas.drawCircle(Offset(cx, headCy - headR - 5), 8, hairPaint);
-    }
-
-    eyePaint.color = _eyeColor(appearance.eyeColor);
-    canvas.drawCircle(Offset(cx - 7, headCy + 1), 2.8, eyePaint);
-    canvas.drawCircle(Offset(cx + 7, headCy + 1), 2.8, eyePaint);
-    eyePaint.color = Colors.white;
-    canvas.drawCircle(Offset(cx - 8, headCy), 1.0, eyePaint);
-    canvas.drawCircle(Offset(cx + 6, headCy), 1.0, eyePaint);
-    canvas.drawCircle(
-      Offset(cx - 12, headCy + 5),
-      2.6,
-      Paint()..color = const Color(0x44E57373),
-    );
-    canvas.drawCircle(
-      Offset(cx + 12, headCy + 5),
-      2.6,
-      Paint()..color = const Color(0x44E57373),
-    );
-
-    facePaint
-      ..color = const Color(0xFF3E2723)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    canvas.drawArc(
-      Rect.fromLTWH(cx - 5, headCy + 7, 10, 5),
-      0,
-      3.14159,
-      false,
-      facePaint,
-    );
-
-    if (appearance.accessory == Accessory.cap) {
-      hairPaint.color = const Color(0xFF4A6741);
-      canvas.drawRect(Rect.fromLTWH(cx - 20, headCy - 22, 40, 12), hairPaint);
-    } else if (appearance.accessory == Accessory.headband) {
-      hairPaint.color = const Color(0xFFE53935);
-      canvas.drawRect(Rect.fromLTWH(cx - 19, headCy - 12, 38, 5), hairPaint);
-    } else if (appearance.accessory == Accessory.glasses) {
-      canvas.drawCircle(Offset(cx - 7, headCy + 1), 4.5, facePaint);
-      canvas.drawCircle(Offset(cx + 7, headCy + 1), 4.5, facePaint);
-      canvas.drawLine(
-        Offset(cx - 2.5, headCy + 1),
-        Offset(cx + 2.5, headCy + 1),
-        facePaint,
-      );
-    } else if (appearance.accessory == Accessory.scarf) {
-      outfitPaint.color = const Color(0xFFD84315);
-      canvas.drawRect(
-        Rect.fromCenter(
-          center: Offset(cx, size.height - 74),
-          width: torsoW + 4,
-          height: 9,
-        ),
-        outfitPaint,
-      );
-    }
-  }
-
-  Color _skinColor(SkinTone tone) {
-    switch (tone) {
-      case SkinTone.fair:
-        return const Color(0xFFFAE3D0);
-      case SkinTone.light:
-        return const Color(0xFFE8BEA0);
-      case SkinTone.medium:
-        return const Color(0xFFD4A373);
-      case SkinTone.tan:
-        return const Color(0xFFBC875C);
-      case SkinTone.deep:
-        return const Color(0xFF8D5543);
-    }
-  }
-
-  Color _hairColor(HairColor color) {
-    switch (color) {
-      case HairColor.black:
-        return const Color(0xFF1A1A1A);
-      case HairColor.brown:
-        return const Color(0xFF5C3A21);
-      case HairColor.blonde:
-        return const Color(0xFFE8C56A);
-      case HairColor.red:
-        return const Color(0xFFC04838);
-      case HairColor.gray:
-        return const Color(0xFFA8A8A8);
-      case HairColor.auburn:
-        return const Color(0xFF8B4513);
-    }
-  }
-
-  Color _eyeColor(EyeColor color) {
-    switch (color) {
-      case EyeColor.brown:
-        return const Color(0xFF5C3A21);
-      case EyeColor.blue:
-        return const Color(0xFF4A90D9);
-      case EyeColor.green:
-        return const Color(0xFF4CAF50);
-      case EyeColor.hazel:
-        return const Color(0xFF8B6B2E);
-      case EyeColor.gray:
-        return const Color(0xFF808080);
-      case EyeColor.amber:
-        return const Color(0xFFFFBF00);
-    }
-  }
-
-  Color _outfitColor(Outfit outfit) {
-    switch (outfit) {
-      case Outfit.farmerShirt:
-        return const Color(0xFF79A05B);
-      case Outfit.casualTee:
-        return const Color(0xFF5C9EAD);
-      case Outfit.dress:
-        return const Color(0xFF8E7CC3);
-      case Outfit.overalls:
-        return const Color(0xFF3E5F8A);
-      case Outfit.sweater:
-        return const Color(0xFFC04838);
-    }
   }
 
   @override

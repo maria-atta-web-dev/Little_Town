@@ -2,13 +2,23 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
+import 'package:my_little_town/features/seasons/seasons.dart';
 import 'package:vector_math/vector_math.dart' as vector_math;
 
 /// Fruit species supported in the farm orchard.
 enum FruitTreeType { apple, cherry, orange, peach, mango }
 
 /// Visual and gameplay lifecycle stage of an orchard fruit tree.
-enum FruitTreeStage { emptySpot, sapling, growing, flowering, fruiting, ripe }
+enum FruitTreeStage {
+  emptySpot,
+  sapling,
+  young,
+  growing,
+  mature,
+  flowering,
+  fruiting,
+  ripe,
+}
 
 /// Static definition for a fruit tree variety.
 class FruitTreeDef {
@@ -22,6 +32,7 @@ class FruitTreeDef {
     required this.canopyColor,
     required this.blossomColor,
     required this.fruitColor,
+    this.harvestQuantity = 2,
   });
 
   final FruitTreeType type;
@@ -33,6 +44,7 @@ class FruitTreeDef {
   final ui.Color canopyColor;
   final ui.Color blossomColor;
   final ui.Color fruitColor;
+  final int harvestQuantity;
 }
 
 /// Registry of all orchard fruit tree varieties.
@@ -126,7 +138,7 @@ class OrchardTreeComponent extends PositionComponent {
     required this.registry,
   }) : super(
          position: worldPosition,
-         size: vector_math.Vector2(44, 54),
+         size: vector_math.Vector2(48, 58),
          anchor: Anchor.bottomCenter,
          priority: worldPosition.y.toInt(),
        );
@@ -140,6 +152,8 @@ class OrchardTreeComponent extends PositionComponent {
   bool _isWatered = false;
   bool _hasHarvestedOnce = false;
   double _swayTimer = 0.0;
+  int _lastGameDay = 1;
+  int _lastGameSeconds = 6 * 3600;
 
   static final ui.Paint _soilPaint = ui.Paint()
     ..color = const ui.Color(0xFF7D5A3C);
@@ -153,6 +167,13 @@ class OrchardTreeComponent extends PositionComponent {
     ..color = const ui.Color(0x36000000);
   static final ui.Paint _trunkPaint = ui.Paint()
     ..color = const ui.Color(0xFF6D4C3D);
+  static final ui.Paint _trunkHighlightPaint = ui.Paint()
+    ..color = const ui.Color(0xFF8D6E63);
+  static final ui.Paint _stemPaint = ui.Paint()
+    ..color = const ui.Color(0xFF33691E)
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 1.1
+    ..strokeCap = ui.StrokeCap.round;
   static final ui.Paint _paint = ui.Paint();
   static final ui.Paint _outlinePaint = ui.Paint()
     ..color = const ui.Color(0xFF2B2118)
@@ -168,22 +189,83 @@ class OrchardTreeComponent extends PositionComponent {
   bool get isPlanted => _stage != FruitTreeStage.emptySpot && _treeType != null;
   bool get isWatered => _isWatered;
   bool get isRipe => _stage == FruitTreeStage.ripe;
+  bool get hasHarvestedOnce => _hasHarvestedOnce;
   double get growthSeconds => _growthSeconds;
+  int get lastGameDay => _lastGameDay;
+  int get lastGameSeconds => _lastGameSeconds;
   FruitTreeDef? get treeDef =>
       _treeType != null ? registry.byType(_treeType!) : null;
 
+  double get overallProgress {
+    final def = treeDef;
+    if (!isPlanted || def == null) return 0.0;
+    if (_stage == FruitTreeStage.ripe) return 1.0;
+    final target = _hasHarvestedOnce
+        ? def.regrowTimeSeconds.toDouble()
+        : def.growTimeSeconds.toDouble();
+    return target > 0 ? (_growthSeconds / target).clamp(0.0, 1.0) : 0.0;
+  }
+
+  double get floweringProgress {
+    if (!isPlanted) return 0.0;
+    if (_stage == FruitTreeStage.fruiting || _stage == FruitTreeStage.ripe) {
+      return 1.0;
+    }
+    if (_stage != FruitTreeStage.flowering) return 0.0;
+    final p = overallProgress;
+    if (_hasHarvestedOnce) {
+      return (p / 0.45).clamp(0.0, 1.0);
+    }
+    return ((p - 0.52) / 0.20).clamp(0.0, 1.0);
+  }
+
+  double get fruitProgress {
+    if (!isPlanted) return 0.0;
+    if (_stage == FruitTreeStage.ripe) return 1.0;
+    if (_stage != FruitTreeStage.fruiting) return 0.0;
+    final p = overallProgress;
+    if (_hasHarvestedOnce) {
+      return ((p - 0.45) / 0.55).clamp(0.0, 1.0);
+    }
+    return ((p - 0.72) / 0.28).clamp(0.0, 1.0);
+  }
+
+  String get stageLabel {
+    return switch (_stage) {
+      FruitTreeStage.emptySpot => 'Empty Spot',
+      FruitTreeStage.sapling => 'Sapling',
+      FruitTreeStage.young => 'Young Tree',
+      FruitTreeStage.growing => 'Growing Tree',
+      FruitTreeStage.mature => 'Mature Tree',
+      FruitTreeStage.flowering => 'Flowering',
+      FruitTreeStage.fruiting => 'Fruit Developing',
+      FruitTreeStage.ripe => 'Harvest Ready',
+    };
+  }
+
+  void syncGameTime(int gameDay, int gameSeconds) {
+    _lastGameDay = gameDay;
+    _lastGameSeconds = gameSeconds;
+  }
+
   /// Plants [type] sapling on an empty orchard spot.
-  bool plant(FruitTreeType type) {
+  bool plant(
+    FruitTreeType type, {
+    int gameDay = 1,
+    int gameSeconds = 6 * 3600,
+  }) {
     if (isPlanted) return false;
     _treeType = type;
     _stage = FruitTreeStage.sapling;
     _growthSeconds = 0.0;
     _isWatered = false;
     _hasHarvestedOnce = false;
+    _lastGameDay = gameDay;
+    _lastGameSeconds = gameSeconds;
     return true;
   }
 
-  /// Waters the planted tree so it grows and produces fruit.
+  /// Waters the planted tree so it grows and produces fruit efficiently.
   bool water() {
     if (!isPlanted || _isWatered || _stage == FruitTreeStage.ripe) {
       return false;
@@ -197,6 +279,7 @@ class OrchardTreeComponent extends PositionComponent {
     double dt, {
     double seasonMultiplier = 1.0,
     bool autoWater = false,
+    SeasonType? season,
   }) {
     _swayTimer += dt;
     if (!isPlanted || _stage == FruitTreeStage.ripe) {
@@ -208,8 +291,14 @@ class OrchardTreeComponent extends PositionComponent {
     final def = treeDef;
     if (def == null) return false;
 
-    final waterBonus = _isWatered ? 1.5 : 0.45;
-    _growthSeconds += dt * waterBonus * seasonMultiplier;
+    final waterBonus = _isWatered ? 1.5 : 0.35;
+    final stageSeasonFactor = switch (season) {
+      SeasonType.spring => _stage == FruitTreeStage.flowering ? 1.15 : 1.0,
+      SeasonType.summer => _stage == FruitTreeStage.fruiting ? 1.15 : 1.0,
+      SeasonType.winter => 0.4,
+      _ => 1.0,
+    };
+    _growthSeconds += dt * waterBonus * seasonMultiplier * stageSeasonFactor;
 
     final targetTotal = _hasHarvestedOnce
         ? def.regrowTimeSeconds.toDouble()
@@ -226,10 +315,14 @@ class OrchardTreeComponent extends PositionComponent {
           : FruitTreeStage.flowering;
     } else if (progress >= 0.72) {
       _stage = FruitTreeStage.fruiting;
-    } else if (progress >= 0.48) {
+    } else if (progress >= 0.52) {
       _stage = FruitTreeStage.flowering;
-    } else if (progress >= 0.22) {
+    } else if (progress >= 0.40) {
+      _stage = FruitTreeStage.mature;
+    } else if (progress >= 0.24) {
       _stage = FruitTreeStage.growing;
+    } else if (progress >= 0.12) {
+      _stage = FruitTreeStage.young;
     } else {
       _stage = FruitTreeStage.sapling;
     }
@@ -247,17 +340,25 @@ class OrchardTreeComponent extends PositionComponent {
     _stage = FruitTreeStage.flowering;
     _growthSeconds = 0.0;
     _isWatered = false;
-    return (itemId: def.fruitItemId, quantity: 2);
+    return (itemId: def.fruitItemId, quantity: def.harvestQuantity);
   }
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'slotId': slotId,
       'treeType': _treeType?.index,
+      'position_x': position.x,
+      'position_y': position.y,
       'stage': _stage.index,
+      'stageName': _stage.name,
       'growthSeconds': _growthSeconds,
       'isWatered': _isWatered,
       'hasHarvestedOnce': _hasHarvestedOnce,
+      'floweringProgress': floweringProgress,
+      'fruitProgress': fruitProgress,
+      'isReadyToHarvest': isRipe,
+      'lastGameDay': _lastGameDay,
+      'lastGameSeconds': _lastGameSeconds,
     };
   }
 
@@ -270,16 +371,50 @@ class OrchardTreeComponent extends PositionComponent {
     } else {
       _treeType = null;
     }
-    final stageIdx = (json['stage'] as int? ?? 0).clamp(
-      0,
-      FruitTreeStage.values.length - 1,
-    );
-    _stage = _treeType == null
-        ? FruitTreeStage.emptySpot
-        : FruitTreeStage.values[stageIdx];
+
+    final px = (json['position_x'] as num?)?.toDouble();
+    final py = (json['position_y'] as num?)?.toDouble();
+    if (px != null &&
+        py != null &&
+        OrchardManager.orchardZoneBounds.contains(ui.Offset(px, py))) {
+      position.setValues(px, py);
+      priority = py.toInt();
+    }
+
     _growthSeconds = (json['growthSeconds'] as num? ?? 0.0).toDouble();
     _isWatered = json['isWatered'] as bool? ?? false;
     _hasHarvestedOnce = json['hasHarvestedOnce'] as bool? ?? false;
+    _lastGameDay = json['lastGameDay'] as int? ?? 1;
+    _lastGameSeconds = json['lastGameSeconds'] as int? ?? 6 * 3600;
+
+    if (_treeType == null) {
+      _stage = FruitTreeStage.emptySpot;
+      return;
+    }
+
+    final stageName = json['stageName'] as String?;
+    FruitTreeStage? resolved;
+    if (stageName != null) {
+      for (final val in FruitTreeStage.values) {
+        if (val.name == stageName) {
+          resolved = val;
+          break;
+        }
+      }
+    }
+    if (resolved == null) {
+      final legacyIdx = json['stage'] as int? ?? 0;
+      resolved = switch (legacyIdx) {
+        0 => FruitTreeStage.emptySpot,
+        1 => FruitTreeStage.sapling,
+        2 => FruitTreeStage.growing,
+        3 => FruitTreeStage.flowering,
+        4 => FruitTreeStage.fruiting,
+        5 => FruitTreeStage.ripe,
+        _ => FruitTreeStage.sapling,
+      };
+    }
+    _stage = resolved;
   }
 
   @override
@@ -321,7 +456,7 @@ class OrchardTreeComponent extends PositionComponent {
       _paint.color = def.canopyColor;
       canvas.drawOval(
         ui.Rect.fromCenter(
-          center: ui.Offset(cx - 4 + sway, baseY - 13),
+          center: ui.Offset(cx - 4 + sway * 0.5, baseY - 13),
           width: 9,
           height: 6,
         ),
@@ -329,7 +464,7 @@ class OrchardTreeComponent extends PositionComponent {
       );
       canvas.drawOval(
         ui.Rect.fromCenter(
-          center: ui.Offset(cx + 4 + sway, baseY - 14),
+          center: ui.Offset(cx + 4 + sway * 0.5, baseY - 14),
           width: 9,
           height: 6,
         ),
@@ -338,48 +473,106 @@ class OrchardTreeComponent extends PositionComponent {
       return;
     }
 
-    final scale = _stage == FruitTreeStage.growing ? 0.78 : 1.0;
+    if (_stage == FruitTreeStage.young) {
+      canvas.drawOval(
+        ui.Rect.fromCenter(
+          center: ui.Offset(cx, baseY + 1),
+          width: 18,
+          height: 7,
+        ),
+        _shadowPaint,
+      );
+      final youngTrunk = ui.RRect.fromRectAndRadius(
+        ui.Rect.fromLTWH(cx - 2.3, baseY - 14, 4.6, 15),
+        const ui.Radius.circular(1.5),
+      );
+      canvas.drawRRect(youngTrunk, _trunkPaint);
+      canvas.drawRRect(youngTrunk, _outlinePaint);
+      _paint.color = def.canopyColor;
+      final crown = ui.Rect.fromCenter(
+        center: ui.Offset(cx + sway * 0.7, baseY - 19),
+        width: 20,
+        height: 16,
+      );
+      canvas.drawOval(crown, _paint);
+      canvas.drawOval(crown, _outlinePaint);
+      return;
+    }
+
+    final scale = switch (_stage) {
+      FruitTreeStage.growing => 0.78,
+      FruitTreeStage.mature => 0.94,
+      _ => 1.0,
+    };
     canvas.drawOval(
       ui.Rect.fromCenter(
         center: ui.Offset(cx, baseY + 1),
-        width: 30 * scale,
-        height: 11 * scale,
+        width: 32 * scale,
+        height: 11.5 * scale,
       ),
       _shadowPaint,
     );
 
-    final trunkW = 7.0 * scale;
-    final trunkH = 18.0 * scale;
+    final trunkW = 7.4 * scale;
+    final trunkH = 18.5 * scale;
     final trunkRect = ui.RRect.fromRectAndRadius(
       ui.Rect.fromLTWH(cx - trunkW / 2, baseY - trunkH, trunkW, trunkH + 2),
-      const ui.Radius.circular(2),
+      const ui.Radius.circular(2.2),
     );
     canvas.drawRRect(trunkRect, _trunkPaint);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(
+        cx - trunkW * 0.25,
+        baseY - trunkH + 2,
+        trunkW * 0.35,
+        trunkH - 3,
+      ),
+      _trunkHighlightPaint,
+    );
     canvas.drawRRect(trunkRect, _outlinePaint);
 
     final canopyCenter = ui.Offset(cx + sway, baseY - trunkH - 12 * scale);
-    final canopyW = 36.0 * scale;
-    final canopyH = 29.0 * scale;
+    final (canopyW, canopyH) = switch (_treeType!) {
+      FruitTreeType.apple => (36.0 * scale, 28.0 * scale),
+      FruitTreeType.cherry => (38.0 * scale, 26.0 * scale),
+      FruitTreeType.orange => (33.0 * scale, 29.0 * scale),
+      FruitTreeType.peach => (37.0 * scale, 27.0 * scale),
+      FruitTreeType.mango => (34.0 * scale, 32.0 * scale),
+    };
 
-    _paint.color = def.canopyColor;
+    _paint.color = ui.Color.lerp(
+      def.canopyColor,
+      const ui.Color(0xFF1B3B1A),
+      0.22,
+    )!;
     final backCanopy = ui.Rect.fromCenter(
       center: canopyCenter,
       width: canopyW,
       height: canopyH,
     );
     canvas.drawOval(backCanopy, _paint);
+
+    _paint.color = def.canopyColor;
+    canvas.drawOval(
+      ui.Rect.fromCenter(
+        center: ui.Offset(canopyCenter.dx, canopyCenter.dy - 1.5),
+        width: canopyW * 0.92,
+        height: canopyH * 0.86,
+      ),
+      _paint,
+    );
     canvas.drawOval(backCanopy, _outlinePaint);
 
     _paint.color = ui.Color.lerp(
       def.canopyColor,
       const ui.Color(0xFFFFFFFF),
-      0.16,
+      0.18,
     )!;
     canvas.drawOval(
       ui.Rect.fromCenter(
-        center: ui.Offset(canopyCenter.dx - 3, canopyCenter.dy - 4),
-        width: canopyW * 0.65,
-        height: canopyH * 0.55,
+        center: ui.Offset(canopyCenter.dx - 3, canopyCenter.dy - 5),
+        width: canopyW * 0.58,
+        height: canopyH * 0.48,
       ),
       _paint,
     );
@@ -395,21 +588,84 @@ class OrchardTreeComponent extends PositionComponent {
     if (_stage == FruitTreeStage.flowering) {
       _paint.color = def.blossomColor;
       for (final off in offsets) {
-        canvas.drawCircle(canopyCenter + off * scale, 2.6, _paint);
+        final bc = canopyCenter + off * scale;
+        canvas.drawCircle(bc, 2.7, _paint);
+        canvas.drawCircle(bc + const ui.Offset(1.4, -1.0), 1.6, _paint);
+        _paint.color = const ui.Color(0xFFFFD54F);
+        canvas.drawCircle(bc, 0.9, _paint);
+        _paint.color = def.blossomColor;
       }
     } else if (_stage == FruitTreeStage.fruiting) {
-      _paint.color = const ui.Color(0xFFA5D6A7);
+      _paint.color = const ui.Color(0xFF9CCC65);
       for (final off in offsets) {
-        canvas.drawCircle(canopyCenter + off * scale, 2.3, _paint);
+        final fc = canopyCenter + off * scale;
+        canvas.drawCircle(fc, 2.4, _paint);
+        canvas.drawCircle(fc, 2.4, _outlinePaint);
       }
     } else if (_stage == FruitTreeStage.ripe) {
       for (final off in offsets) {
-        final fruitCenter = canopyCenter + off * scale;
-        _paint.color = def.fruitColor;
-        canvas.drawCircle(fruitCenter, 3.2, _paint);
-        canvas.drawCircle(fruitCenter, 3.2, _outlinePaint);
+        final fc = canopyCenter + off * scale;
+        _drawSpeciesFruit(canvas, fc, def);
       }
       canvas.drawOval(backCanopy.inflate(2), _readyRingPaint);
+    }
+  }
+
+  void _drawSpeciesFruit(ui.Canvas canvas, ui.Offset c, FruitTreeDef def) {
+    switch (_treeType!) {
+      case FruitTreeType.apple:
+        _paint.color = def.fruitColor;
+        canvas.drawCircle(c, 3.2, _paint);
+        canvas.drawCircle(c, 3.2, _outlinePaint);
+        canvas.drawLine(
+          c + const ui.Offset(0, -3.0),
+          c + const ui.Offset(0.8, -4.6),
+          _stemPaint,
+        );
+      case FruitTreeType.cherry:
+        canvas.drawLine(
+          c + const ui.Offset(0, -3.4),
+          c + const ui.Offset(-1.6, 0.2),
+          _stemPaint,
+        );
+        canvas.drawLine(
+          c + const ui.Offset(0, -3.4),
+          c + const ui.Offset(1.6, 0.4),
+          _stemPaint,
+        );
+        _paint.color = def.fruitColor;
+        canvas.drawCircle(c + const ui.Offset(-1.6, 0.5), 2.0, _paint);
+        canvas.drawCircle(c + const ui.Offset(1.6, 0.7), 2.0, _paint);
+        canvas.drawCircle(c + const ui.Offset(-1.6, 0.5), 2.0, _outlinePaint);
+        canvas.drawCircle(c + const ui.Offset(1.6, 0.7), 2.0, _outlinePaint);
+      case FruitTreeType.orange:
+        _paint.color = def.fruitColor;
+        canvas.drawCircle(c, 3.3, _paint);
+        canvas.drawCircle(c, 3.3, _outlinePaint);
+        _paint.color = const ui.Color(0xFFFFE082);
+        canvas.drawCircle(c + const ui.Offset(-1.0, -1.0), 0.9, _paint);
+      case FruitTreeType.peach:
+        _paint.color = def.fruitColor;
+        canvas.drawOval(
+          ui.Rect.fromCenter(center: c, width: 6.0, height: 5.4),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFFE57373);
+        canvas.drawCircle(c + const ui.Offset(1.0, 0.4), 1.4, _paint);
+        canvas.drawOval(
+          ui.Rect.fromCenter(center: c, width: 6.0, height: 5.4),
+          _outlinePaint,
+        );
+      case FruitTreeType.mango:
+        _paint.color = def.fruitColor;
+        canvas.drawOval(
+          ui.Rect.fromCenter(center: c, width: 5.0, height: 6.8),
+          _paint,
+        );
+        canvas.drawOval(
+          ui.Rect.fromCenter(center: c, width: 5.0, height: 6.8),
+          _outlinePaint,
+        );
     }
   }
 }
@@ -419,6 +675,9 @@ class OrchardManager extends Component {
   OrchardManager({FruitTreeRegistry? registry})
     : registry = registry ?? FruitTreeRegistry(),
       super(priority: -5);
+
+  static const ui.Rect orchardZoneBounds = ui.Rect.fromLTWH(40, 910, 440, 95);
+  static const double minimumTreeSpacing = 52.0;
 
   final FruitTreeRegistry registry;
   final List<OrchardTreeComponent> _slots = <OrchardTreeComponent>[];
@@ -442,6 +701,36 @@ class OrchardManager extends Component {
     }
   }
 
+  /// Validates that [pos] lies inside the South Orchard meadow, is clear of
+  /// [solidObstacles], and does not overlap any existing planted tree.
+  bool isValidPlantingPosition(
+    vector_math.Vector2 pos, {
+    String? ignoreSlotId,
+    List<ui.Rect> solidObstacles = const <ui.Rect>[],
+  }) {
+    if (!orchardZoneBounds.contains(ui.Offset(pos.x, pos.y))) {
+      return false;
+    }
+    final treeFootprint = ui.Rect.fromCenter(
+      center: ui.Offset(pos.x, pos.y - 6),
+      width: 28,
+      height: 18,
+    );
+    for (final solid in solidObstacles) {
+      if (treeFootprint.overlaps(solid)) {
+        return false;
+      }
+    }
+    for (final slot in _slots) {
+      if (slot.slotId == ignoreSlotId) continue;
+      if (slot.isPlanted &&
+          slot.position.distanceTo(pos) < minimumTreeSpacing) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   OrchardTreeComponent? nearestSlot(
     vector_math.Vector2 pos, {
     double range = 44.0,
@@ -462,12 +751,14 @@ class OrchardManager extends Component {
     double dt, {
     double seasonMultiplier = 1.0,
     bool autoWater = false,
+    SeasonType? season,
   }) {
     for (final slot in _slots) {
       slot.advanceGrowth(
         dt,
         seasonMultiplier: seasonMultiplier,
         autoWater: autoWater,
+        season: season,
       );
     }
   }

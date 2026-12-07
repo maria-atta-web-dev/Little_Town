@@ -23,6 +23,9 @@ class SupermarketScreen extends StatefulWidget {
     required this.onUpgradeWateringCan,
     required this.onPurchased,
     required this.onClose,
+    this.canClaimSeedRelief = false,
+    this.onClaimSeedRelief,
+    this.initialAisle = SupermarketAisle.feedAndSupplies,
   });
 
   final InventoryFeature inventory;
@@ -36,16 +39,35 @@ class SupermarketScreen extends StatefulWidget {
   final ({bool success, String message}) Function() onUpgradeWateringCan;
   final void Function(String itemId, int quantity) onPurchased;
   final VoidCallback onClose;
+  final bool canClaimSeedRelief;
+  final ({bool success, String message}) Function()? onClaimSeedRelief;
+  final SupermarketAisle initialAisle;
 
   @override
   State<SupermarketScreen> createState() => _SupermarketScreenState();
 }
 
 class _SupermarketScreenState extends State<SupermarketScreen> {
-  SupermarketAisle _aisle = SupermarketAisle.feedAndSupplies;
+  late SupermarketAisle _aisle;
   final Map<String, int> _basket = <String, int>{};
   bool _checkingOut = false;
+  bool _reliefClaimedLocally = false;
   String? _feedback;
+
+  @override
+  void initState() {
+    super.initState();
+    _aisle = widget.initialAisle;
+  }
+
+  static const List<String> _purchasableToolIds = <String>[
+    'tool_hoe',
+    'tool_watering_can',
+    'tool_hoe_upgraded',
+    'tool_watering_can_upgraded',
+    'fishing_lure',
+    'craft_seed_bag',
+  ];
 
   static const Map<SupermarketAisle, List<String>> _aisleItems = {
     SupermarketAisle.feedAndSupplies: [
@@ -58,6 +80,7 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
       'feed_rabbit',
       'fishing_bait',
       'fishing_lure',
+      'craft_seed_bag',
       'household_soap',
       'household_candle',
     ],
@@ -126,6 +149,10 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
 
       var newSlotsNeeded = 0;
       for (final entry in _basket.entries) {
+        if (entry.value <= 0) {
+          setState(() => _feedback = 'Select a valid positive quantity.');
+          return;
+        }
         final item = widget.itemRegistry.itemById(entry.key);
         if (item == null || !item.isBuyable) {
           setState(() => _feedback = 'Item unavailable.');
@@ -216,7 +243,7 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
                   _aisleChip(SupermarketAisle.feedAndSupplies, 'Feed & Gear'),
                   _aisleChip(SupermarketAisle.seeds, 'Seeds & Trees'),
                   _aisleChip(SupermarketAisle.ingredients, 'Kitchen'),
-                  _aisleChip(SupermarketAisle.toolsAndLand, 'Upgrades'),
+                  _aisleChip(SupermarketAisle.toolsAndLand, 'Tools & Land'),
                 ],
               ),
             ),
@@ -264,91 +291,160 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
     );
   }
 
+  bool get _hasAnySeedsInInventory {
+    for (final id in const [
+      'seed_turnip',
+      'seed_carrot',
+      'seed_tomato',
+      'seed_potato',
+      'seed_strawberry',
+    ]) {
+      if (widget.inventory.quantityOf(id) > 0) return true;
+    }
+    return false;
+  }
+
   Widget _buildShelfList() {
     final ids = _aisleItems[_aisle] ?? const <String>[];
+    final showSeedHelp =
+        _aisle == SupermarketAisle.seeds && !_hasAnySeedsInInventory;
+    final showReliefButton =
+        showSeedHelp &&
+        widget.canClaimSeedRelief &&
+        !_reliefClaimedLocally &&
+        widget.onClaimSeedRelief != null;
     return ListView.separated(
       padding: const EdgeInsets.all(12),
-      itemCount: ids.length,
+      itemCount: ids.length + (showSeedHelp ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
-        final item = widget.itemRegistry.itemById(ids[index]);
+        if (showSeedHelp && index == 0) {
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: AppTheme.cozyCard(selected: true, radius: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Need Seeds to Plant?',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.forestGreen,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  showReliefButton
+                      ? 'Out of seeds and low on coins? Claim a one-time Town Farm Relief pack (3 Turnip Seeds) to restart your farm.'
+                      : 'You currently have no crop seeds in your Bag. Buy Turnip Seeds (5c) or other seeds below to keep farming!',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: CozyPalette.inkMuted,
+                  ),
+                ),
+                if (showReliefButton) ...[
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      final res = widget.onClaimSeedRelief!();
+                      setState(() {
+                        if (res.success) {
+                          _reliefClaimedLocally = true;
+                        }
+                        _feedback = res.message;
+                      });
+                    },
+                    icon: const Icon(Icons.spa_outlined, size: 18),
+                    label: const Text('Claim Starter Relief (3 Turnip Seeds)'),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+        final itemIndex = showSeedHelp ? index - 1 : index;
+        final item = widget.itemRegistry.itemById(ids[itemIndex]);
         if (item == null) return const SizedBox.shrink();
-        final inBasket = _basket[item.id] ?? 0;
-        final owned = widget.inventory.quantityOf(item.id);
-        final price = item.buyValue ?? 0;
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: AppTheme.cozyCard(radius: 12),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: item.iconColor,
-                child: const Icon(
-                  Icons.shopping_bag_outlined,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: CozyPalette.inkDark,
-                      ),
-                    ),
-                    Text(
-                      '${item.description} (Owned: $owned)',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: CozyPalette.inkMuted,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      '$price coins',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: CozyPalette.honeyGold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (inBasket == 0)
-                ElevatedButton(
-                  onPressed: () => _addToBasket(item.id),
-                  child: const Text('Add'),
-                )
-              else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.remove_circle_outline, size: 20),
-                      onPressed: () => _updateBasketQty(item.id, -1),
-                    ),
-                    Text(
-                      '$inBasket',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.add_circle_outline, size: 20),
-                      onPressed: () => _updateBasketQty(item.id, 1),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        );
+        return _buildShelfItemCard(item);
       },
+    );
+  }
+
+  Widget _buildShelfItemCard(Item item) {
+    final inBasket = _basket[item.id] ?? 0;
+    final owned = widget.inventory.quantityOf(item.id);
+    final price = item.buyValue ?? 0;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: AppTheme.cozyCard(radius: 12),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: item.iconColor,
+            child: const Icon(
+              Icons.shopping_bag_outlined,
+              color: Colors.white,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.inkDark,
+                  ),
+                ),
+                Text(
+                  '${item.description} (Owned: $owned)',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: CozyPalette.inkMuted,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '$price coins',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.honeyGold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (inBasket == 0)
+            ElevatedButton(
+              onPressed: () => _addToBasket(item.id),
+              child: const Text('Add'),
+            )
+          else
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                  onPressed: () => _updateBasketQty(item.id, -1),
+                ),
+                Text(
+                  '$inBasket',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_circle_outline, size: 20),
+                  onPressed: () => _updateBasketQty(item.id, 1),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 
@@ -360,6 +456,16 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Farm Upgrades & Expansion',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: CozyPalette.inkDark,
+            ),
+          ),
+        ),
         _upgradeCard(
           title: 'Expand Farmland (Tier ${widget.unlockedPlotTier}/3)',
           subtitle: widget.unlockedPlotTier >= 3
@@ -395,6 +501,22 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
             setState(() => _feedback = res.message);
           },
         ),
+        const SizedBox(height: 16),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Tools & Farming Supplies',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: CozyPalette.inkDark,
+            ),
+          ),
+        ),
+        for (final toolId in _purchasableToolIds)
+          if (widget.itemRegistry.itemById(toolId) case final toolItem?) ...[
+            _buildShelfItemCard(toolItem),
+            const SizedBox(height: 8),
+          ],
       ],
     );
   }

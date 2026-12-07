@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/economy/selling.dart';
+import 'package:my_little_town/features/inventory/item.dart';
 
 /// Market Stall screen where the player sells crops, animal products, fish,
 /// and crafted goods with quantity selection and confirmation.
@@ -35,32 +36,32 @@ class _MarketScreenState extends State<MarketScreen> {
 
   Future<void> _confirmAndSell(SellableItem item) async {
     if (_sellingNow) return;
-    final qty = _qtyFor(item);
-    final total = item.sellPrice * qty;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Confirm Market Sale'),
-        content: Text(
-          'Sell $qty x ${item.itemName} for $total coins?',
-          style: const TextStyle(color: CozyPalette.inkDark),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm Sale'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
     _sellingNow = true;
     try {
+      final qty = _qtyFor(item);
+      final total = item.sellPrice * qty;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Confirm Market Sale'),
+          content: Text(
+            'Sell $qty x ${item.itemName} for $total coins?',
+            style: const TextStyle(color: CozyPalette.inkDark),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Confirm Sale'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
       final res = widget.selling.sell(item.itemId, qty);
       if (res.result == SellResult.success) {
         widget.onSold(item.itemId, qty, res.totalEarnings);
@@ -74,6 +75,33 @@ class _MarketScreenState extends State<MarketScreen> {
       }
     } finally {
       _sellingNow = false;
+    }
+  }
+
+  IconData _iconForItem(SellableItem item) {
+    if (item.itemId.startsWith('animal_product_') ||
+        item.itemId == 'packaged_wool') {
+      return Icons.egg_outlined;
+    }
+    if (item.itemId.startsWith('fish_')) {
+      return Icons.set_meal_outlined;
+    }
+    if (item.itemId.startsWith('fruit_') || item.itemId == 'food_apple') {
+      return Icons.local_florist_outlined;
+    }
+    switch (item.itemCategory) {
+      case ItemCategory.crop:
+        return Icons.eco_outlined;
+      case ItemCategory.food:
+        return Icons.restaurant_outlined;
+      case ItemCategory.crafting:
+        return Icons.handyman_outlined;
+      case ItemCategory.material:
+        return Icons.inventory_2_outlined;
+      case ItemCategory.seed:
+      case ItemCategory.tool:
+      case ItemCategory.special:
+        return Icons.sell_outlined;
     }
   }
 
@@ -138,7 +166,7 @@ class _MarketScreenState extends State<MarketScreen> {
                       child: Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
-                          'Nothing sellable in your Bag right now.\nBring harvested crops, eggs, milk, wool, or fish!',
+                          "You don't have any sellable products yet. Harvest crops or collect animal products first!",
                           textAlign: TextAlign.center,
                           style: TextStyle(color: CozyPalette.inkMuted),
                         ),
@@ -152,6 +180,9 @@ class _MarketScreenState extends State<MarketScreen> {
                         final item = items[index];
                         final qty = _qtyFor(item);
                         final earnings = qty * item.sellPrice;
+                        final badgeColor = item.iconColor != null
+                            ? Color(item.iconColor!)
+                            : CozyPalette.meadowGreen;
                         return Container(
                           padding: const EdgeInsets.all(12),
                           decoration: AppTheme.cozyCard(radius: 12),
@@ -160,17 +191,48 @@ class _MarketScreenState extends State<MarketScreen> {
                             children: [
                               Row(
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${item.itemName} (Owned: ${item.quantity})',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: CozyPalette.inkDark,
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: badgeColor,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white70,
+                                        width: 1.5,
                                       ),
+                                    ),
+                                    child: Icon(
+                                      _iconForItem(item),
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.itemName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: CozyPalette.inkDark,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Available: ${item.quantity} • ${item.sellPrice} c each',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: CozyPalette.inkMuted,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   Text(
-                                    '${item.sellPrice} c each',
+                                    'Total: $earnings c',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       color: CozyPalette.honeyGold,
@@ -193,7 +255,7 @@ class _MarketScreenState extends State<MarketScreen> {
                                         icon: const Icon(
                                           Icons.remove_circle_outline,
                                         ),
-                                        onPressed: qty > 1
+                                        onPressed: !_sellingNow && qty > 1
                                             ? () => setState(
                                                 () =>
                                                     _selectedQuantities[item
@@ -214,7 +276,8 @@ class _MarketScreenState extends State<MarketScreen> {
                                         icon: const Icon(
                                           Icons.add_circle_outline,
                                         ),
-                                        onPressed: qty < item.quantity
+                                        onPressed:
+                                            !_sellingNow && qty < item.quantity
                                             ? () => setState(
                                                 () =>
                                                     _selectedQuantities[item
@@ -224,18 +287,23 @@ class _MarketScreenState extends State<MarketScreen> {
                                             : null,
                                       ),
                                       TextButton(
-                                        onPressed: () => setState(
-                                          () =>
-                                              _selectedQuantities[item.itemId] =
-                                                  item.quantity,
-                                        ),
+                                        onPressed: !_sellingNow
+                                            ? () => setState(
+                                                () =>
+                                                    _selectedQuantities[item
+                                                            .itemId] =
+                                                        item.quantity,
+                                              )
+                                            : null,
                                         child: const Text('Max'),
                                       ),
                                     ],
                                   ),
                                   ElevatedButton(
-                                    onPressed: () => _confirmAndSell(item),
-                                    child: Text('Sell (+$earnings c)'),
+                                    onPressed: _sellingNow
+                                        ? null
+                                        : () => _confirmAndSell(item),
+                                    child: Text('Sell $qty (+$earnings c)'),
                                   ),
                                 ],
                               ),

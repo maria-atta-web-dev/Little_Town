@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:my_little_town/app/app_theme.dart';
 import 'package:my_little_town/core/audio/audio_manager.dart';
+import 'package:my_little_town/core/services/firebase_service.dart';
 import 'package:my_little_town/features/settings/settings.dart';
 
 /// Stateful settings screen with immediate UI updates, AudioManager sync,
@@ -50,119 +51,136 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSectionHeader(context, 'Audio'),
             Container(
               decoration: AppTheme.cozyCard(radius: 14),
-              child: Column(
-                children: [
-                  _buildVolumeSlider(
-                    context,
-                    label: 'Music',
-                    icon: Icons.music_note,
-                    value: settings.musicVolume,
-                    onChanged: (v) {
-                      setState(() => settings.setMusicVolume(v));
-                      _persist();
-                    },
-                    enabled: !settings.isMuted,
-                  ),
-                  _buildVolumeSlider(
-                    context,
-                    label: 'Sound Effects',
-                    icon: Icons.volume_up,
-                    value: settings.sfxVolume,
-                    onChanged: (v) {
-                      setState(() => settings.setSfxVolume(v));
-                      _persist();
-                    },
-                    enabled: !settings.isMuted,
-                  ),
-                  const Divider(height: 1, color: CozyPalette.sandBorder),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.volume_off,
-                      color: CozyPalette.forestGreen,
-                    ),
-                    title: const Text('Mute All Audio'),
-                    trailing: Switch(
-                      value: settings.isMuted,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    _buildVolumeSlider(
+                      context,
+                      label: 'Music',
+                      icon: Icons.music_note,
+                      value: settings.musicVolume,
                       onChanged: (v) {
-                        setState(() => settings.setMuted(v));
+                        setState(() => settings.setMusicVolume(v));
                         _persist();
                       },
+                      enabled: !settings.isMuted,
                     ),
-                  ),
-                ],
+                    _buildVolumeSlider(
+                      context,
+                      label: 'Sound Effects',
+                      icon: Icons.volume_up,
+                      value: settings.sfxVolume,
+                      onChanged: (v) {
+                        setState(() => settings.setSfxVolume(v));
+                        _persist();
+                      },
+                      enabled: !settings.isMuted,
+                    ),
+                    const Divider(height: 1, color: CozyPalette.sandBorder),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.volume_off,
+                        color: CozyPalette.forestGreen,
+                      ),
+                      title: const Text('Mute All Audio'),
+                      trailing: Switch(
+                        value: settings.isMuted,
+                        onChanged: (v) {
+                          setState(() => settings.setMuted(v));
+                          _persist();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             _buildSectionHeader(context, 'Gameplay'),
             Container(
               decoration: AppTheme.cozyCard(radius: 14),
-              child: ListTile(
-                leading: const Icon(
-                  Icons.vibration,
-                  color: CozyPalette.forestGreen,
-                ),
-                title: const Text('Vibration'),
-                subtitle: const Text('Haptic feedback on actions'),
-                trailing: Switch(
-                  value: settings.vibrationEnabled,
-                  onChanged: (v) {
-                    setState(() => settings.setVibrationEnabled(v));
-                    _persist();
-                  },
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.vibration,
+                    color: CozyPalette.forestGreen,
+                  ),
+                  title: const Text('Vibration'),
+                  subtitle: const Text('Haptic feedback on actions'),
+                  trailing: Switch(
+                    value: settings.vibrationEnabled,
+                    onChanged: (v) {
+                      setState(() => settings.setVibrationEnabled(v));
+                      _persist();
+                    },
+                  ),
                 ),
               ),
             ),
             _buildSectionHeader(context, 'Language'),
             Container(
               decoration: AppTheme.cozyCard(radius: 14),
-              child: ListTile(
-                leading: const Icon(
-                  Icons.language,
-                  color: CozyPalette.forestGreen,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.language,
+                    color: CozyPalette.forestGreen,
+                  ),
+                  title: const Text('Language'),
+                  subtitle: Text(settings.languageCode.toUpperCase()),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => _selectLanguage(context),
                 ),
-                title: const Text('Language'),
-                subtitle: Text(settings.languageCode.toUpperCase()),
-                trailing: const Icon(Icons.keyboard_arrow_right),
-                onTap: () => _selectLanguage(context),
               ),
             ),
             _buildSectionHeader(context, 'Save & Cloud'),
             Container(
               decoration: AppTheme.cozyCard(radius: 14),
-              child: const ListTile(
-                leading: Icon(
-                  Icons.cloud_off_outlined,
-                  color: CozyPalette.inkMuted,
-                ),
-                title: Text('Cloud Save Status'),
-                subtitle: Text('Offline-first (configure Firebase to sync)'),
-                enabled: false,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: _buildCloudStatusTile(),
               ),
             ),
             _buildSectionHeader(context, 'About'),
             Container(
               decoration: AppTheme.cozyCard(radius: 14),
-              child: Column(
-                children: [
-                  const ListTile(
-                    leading: Icon(
-                      Icons.info_outline,
-                      color: CozyPalette.inkMuted,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    const ListTile(
+                      leading: Icon(
+                        Icons.info_outline,
+                        color: CozyPalette.inkMuted,
+                      ),
+                      title: Text('Version'),
+                      subtitle: Text('1.0.0+1'),
+                      enabled: false,
                     ),
-                    title: Text('Version'),
-                    subtitle: Text('1.0.0+1'),
-                    enabled: false,
-                  ),
-                  const Divider(height: 1, color: CozyPalette.sandBorder),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.copyright,
-                      color: CozyPalette.forestGreen,
+                    const Divider(height: 1, color: CozyPalette.sandBorder),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.copyright,
+                        color: CozyPalette.forestGreen,
+                      ),
+                      title: const Text('Credits'),
+                      subtitle: const Text('My Little Town: Pixel Days'),
+                      onTap: () => _showCredits(context),
                     ),
-                    title: const Text('Credits'),
-                    subtitle: const Text('My Little Town: Pixel Days'),
-                    onTap: () => _showCredits(context),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -262,17 +280,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildCloudStatusTile() {
+    final firebase = FirebaseService.instance;
+    final initialized = firebase.isInitialized;
+    final signedIn = firebase.isSignedIn;
+    final subtitle = signedIn
+        ? 'Connected (Anonymous Sync ID: ${firebase.uid?.substring(0, 6) ?? 'active'}...)'
+        : initialized
+        ? 'Firebase initialized (Offline / Waiting for auth)'
+        : 'Offline-first mode (Local Hive save active)';
+    return ListTile(
+      leading: Icon(
+        signedIn
+            ? Icons.cloud_done_outlined
+            : initialized
+            ? Icons.cloud_queue
+            : Icons.cloud_off_outlined,
+        color: signedIn ? CozyPalette.forestGreen : CozyPalette.inkMuted,
+      ),
+      title: const Text('Cloud Save Status'),
+      subtitle: Text(subtitle),
+    );
+  }
+
   void _showCredits(BuildContext context) {
-    showAboutDialog(
+    showDialog<void>(
       context: context,
-      applicationName: 'My Little Town: Pixel Days',
-      applicationVersion: '1.0.0+1',
-      children: const [
-        Text(
-          'A cozy pixel farm life game built with Flutter and Flame.\n'
-          'Firebase integration prepared for cloud saves.',
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Credits'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'My Little Town: Pixel Days',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: CozyPalette.forestGreen,
+              ),
+            ),
+            SizedBox(height: 2),
+            Text(
+              'Version 1.0.0+1',
+              style: TextStyle(fontSize: 12.5, color: CozyPalette.inkMuted),
+            ),
+            SizedBox(height: 12),
+            Text(
+              'Developed by:',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: CozyPalette.timberDark,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text('• Maria', style: TextStyle(fontSize: 14)),
+            SizedBox(height: 3),
+            Text('• Azka', style: TextStyle(fontSize: 14)),
+            SizedBox(height: 3),
+            Text('• Jumaira', style: TextStyle(fontSize: 14)),
+            SizedBox(height: 12),
+            Text(
+              'Built with Flutter, Dart, Flame, and Hive.',
+              style: TextStyle(fontSize: 12.5, color: CozyPalette.inkMuted),
+            ),
+          ],
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: () {
+              AudioManager.instance.playClick();
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../app/app_theme.dart';
+import '../../../core/audio/audio_manager.dart';
 import '../../../features/farming/farming_system.dart';
 import '../../../features/inventory/item.dart';
 import '../../../features/player/player_model.dart';
-import '../../../game/world/game_world.dart' show InteractionKind;
+import '../../../game/world/game_world.dart'
+    show InteractionKind, InteractionPrompt;
 import 'action_buttons.dart';
 import 'virtual_joystick.dart';
 
@@ -19,6 +21,8 @@ class GameHUD extends StatefulWidget {
     required this.day,
     required this.timeOfDay,
     required this.energy,
+    this.hunger = 100,
+    this.hygiene = 100,
     required this.onDirectionChanged,
     required this.onInteract,
     required this.onInventory,
@@ -49,12 +53,37 @@ class GameHUD extends StatefulWidget {
     this.onCustomize,
     this.onSave,
     this.onHelp,
+    this.animalCanCollect = false,
+    this.animalIsPet = false,
+    this.animalIsFollowing = false,
+    this.animalFeedOptions =
+        const <({String itemId, String label, int quantity})>[],
+    this.selectedAnimalFeedId,
+    this.onSelectAnimalFeed,
+    this.onQuickFeedAnimal,
+    this.onQuickPetAnimal,
+    this.onQuickCollectAnimal,
+    this.onQuickTogglePetFollow,
+    this.orchardIsPlanted = false,
+    this.orchardCanWater = false,
+    this.orchardCanHarvest = false,
+    this.orchardSaplingOptions =
+        const <({String itemId, String label, int quantity})>[],
+    this.selectedOrchardSaplingId,
+    this.onSelectOrchardSapling,
+    this.onQuickOrchardAction,
+    this.onExitBuilding,
+    this.nearbyTargets = const <InteractionPrompt>[],
+    this.onSelectTarget,
+    this.controlResetToken = 0,
   });
 
   final int coins;
   final int day;
   final String timeOfDay;
   final int energy;
+  final int hunger;
+  final int hygiene;
   final String seasonLabel;
   final String weatherLabel;
   final String? interactionLabel;
@@ -79,6 +108,28 @@ class GameHUD extends StatefulWidget {
   final VoidCallback? onCustomize;
   final VoidCallback? onSave;
   final VoidCallback? onHelp;
+  final bool animalCanCollect;
+  final bool animalIsPet;
+  final bool animalIsFollowing;
+  final List<({String itemId, String label, int quantity})> animalFeedOptions;
+  final String? selectedAnimalFeedId;
+  final ValueChanged<String>? onSelectAnimalFeed;
+  final VoidCallback? onQuickFeedAnimal;
+  final VoidCallback? onQuickPetAnimal;
+  final VoidCallback? onQuickCollectAnimal;
+  final VoidCallback? onQuickTogglePetFollow;
+  final bool orchardIsPlanted;
+  final bool orchardCanWater;
+  final bool orchardCanHarvest;
+  final List<({String itemId, String label, int quantity})>
+  orchardSaplingOptions;
+  final String? selectedOrchardSaplingId;
+  final ValueChanged<String>? onSelectOrchardSapling;
+  final VoidCallback? onQuickOrchardAction;
+  final VoidCallback? onExitBuilding;
+  final List<InteractionPrompt> nearbyTargets;
+  final ValueChanged<InteractionPrompt>? onSelectTarget;
+  final int controlResetToken;
 
   final VoidCallback onSelectHoe;
   final VoidCallback onSelectWateringCan;
@@ -112,7 +163,9 @@ class _GameHUDState extends State<GameHUD> {
         child: Column(
           children: [
             _buildTopBar(context),
-            const SizedBox(height: 8),
+            const SizedBox(height: 5),
+            _buildNeedsRow(),
+            const SizedBox(height: 6),
             Expanded(
               child: Stack(
                 children: [
@@ -132,6 +185,10 @@ class _GameHUDState extends State<GameHUD> {
               ),
             ),
             if (widget.interactionLabel != null) ...[
+              if (widget.nearbyTargets.length > 1) ...[
+                _buildNearbyTargetSelector(),
+                const SizedBox(height: 4),
+              ],
               _buildInteractionPromptPill(widget.interactionLabel!),
               const SizedBox(height: 6),
             ],
@@ -226,36 +283,157 @@ class _GameHUDState extends State<GameHUD> {
     );
   }
 
+  Widget _buildNeedsRow() {
+    final hungerColor = widget.hunger > 35
+        ? const Color(0xFFFFB74D)
+        : const Color(0xFFFF7043);
+    final hygieneColor = widget.hygiene > 40
+        ? const Color(0xFF4FC3F7)
+        : const Color(0xFFFFB74D);
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          _buildNeedPill(
+            icon: Icons.restaurant_rounded,
+            label: 'Hunger ${widget.hunger}%',
+            fraction: widget.hunger.clamp(0, 100) / 100.0,
+            color: hungerColor,
+          ),
+          _buildNeedPill(
+            icon: Icons.clean_hands_rounded,
+            label: 'Hygiene ${widget.hygiene}%',
+            fraction: widget.hygiene.clamp(0, 100) / 100.0,
+            color: hygieneColor,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNeedPill({
+    required IconData icon,
+    required String label,
+    required double fraction,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: AppTheme.cozyHudPanel(radius: 14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 12.5),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 22,
+            height: 5,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: fraction,
+                backgroundColor: Colors.white12,
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              color: CozyPalette.cardCream,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGuidanceChip() {
     if (widget.interiorTitle != null) {
       return Align(
         alignment: Alignment.topLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: AppTheme.cozyHudPanel(radius: 14),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.home_rounded,
-                size: 14,
-                color: CozyPalette.honeyBright,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: AppTheme.cozyHudPanel(radius: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.home_rounded,
+                      size: 14,
+                      color: CozyPalette.honeyBright,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        widget.interiorTitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: CozyPalette.cardCream,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  widget.interiorTitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: CozyPalette.cardCream,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+            ),
+            if (widget.onExitBuilding != null) ...[
+              const SizedBox(width: 6),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: widget.onExitBuilding,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: AppTheme.cozyHudPanel(
+                      radius: 14,
+                      color: CozyPalette.terracotta,
+                      borderColor: CozyPalette.cardCream,
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.exit_to_app_rounded,
+                          size: 14,
+                          color: CozyPalette.cardCream,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Exit',
+                          style: TextStyle(
+                            color: CozyPalette.cardCream,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ],
-          ),
+          ],
         ),
       );
     }
@@ -378,6 +556,9 @@ class _GameHUDState extends State<GameHUD> {
       InteractionKind.orchardTree => Icons.park_rounded,
       InteractionKind.marketStall => Icons.storefront_rounded,
       InteractionKind.buildingDoor => Icons.door_front_door_outlined,
+      InteractionKind.parkBench => Icons.weekend_outlined,
+      InteractionKind.communityGarden => Icons.local_florist_outlined,
+      InteractionKind.playground => Icons.park_rounded,
       InteractionKind.pond => Icons.phishing_rounded,
       InteractionKind.farmPlot => Icons.agriculture,
       InteractionKind.interiorStation => Icons.touch_app_rounded,
@@ -454,6 +635,63 @@ class _GameHUDState extends State<GameHUD> {
     );
   }
 
+  Widget _buildNearbyTargetSelector() {
+    final activeKey =
+        '${widget.interactionKind?.name ?? ''}:${widget.nearbyTargets.firstWhere((t) => t.label == widget.interactionLabel, orElse: () => widget.nearbyTargets.first).targetId ?? ''}';
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final target in widget.nearbyTargets.take(3))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: GestureDetector(
+                onTap: () {
+                  AudioManager.instance.playClick();
+                  widget.onSelectTarget?.call(target);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: AppTheme.cozyHudPanel(
+                    radius: 999,
+                    color: target.key == activeKey
+                        ? CozyPalette.meadowGreen
+                        : CozyPalette.hudGlass,
+                    borderColor: target.key == activeKey
+                        ? CozyPalette.honeyBright
+                        : CozyPalette.hudBorder,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _iconForKind(target.kind),
+                        size: 11,
+                        color: CozyPalette.cardCream,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        target.label,
+                        style: const TextStyle(
+                          color: CozyPalette.cardCream,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSideRail() {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
@@ -509,7 +747,10 @@ class _GameHUDState extends State<GameHUD> {
 
   Widget _buildSideButton(IconData icon, String label, VoidCallback onTap) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        AudioManager.instance.playClick();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
@@ -534,6 +775,16 @@ class _GameHUDState extends State<GameHUD> {
 
   Widget _buildBottomBar(BuildContext context) {
     final showFarmTools = widget.interactionKind == InteractionKind.farmPlot;
+    final showAnimalActions =
+        widget.interactionKind == InteractionKind.animal &&
+        widget.onQuickFeedAnimal != null;
+    final showOrchardActions =
+        widget.interactionKind == InteractionKind.orchardTree &&
+        (widget.orchardCanHarvest ||
+            widget.orchardCanWater ||
+            (!widget.orchardIsPlanted &&
+                widget.orchardSaplingOptions.isNotEmpty)) &&
+        widget.onQuickOrchardAction != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -554,17 +805,47 @@ class _GameHUDState extends State<GameHUD> {
           ),
           _buildToolBar(),
           const SizedBox(height: 8),
+        ] else if (showAnimalActions) ...[
+          if (widget.animalFeedOptions.isNotEmpty) ...[
+            _buildAnimalFeedSelector(),
+            const SizedBox(height: 6),
+          ],
+          _buildAnimalActionBar(),
+          const SizedBox(height: 8),
+        ] else if (showOrchardActions) ...[
+          if (!widget.orchardIsPlanted &&
+              widget.orchardSaplingOptions.isNotEmpty) ...[
+            _buildOrchardSaplingSelector(),
+            const SizedBox(height: 6),
+          ],
+          _buildOrchardActionBar(),
+          const SizedBox(height: 8),
         ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            VirtualJoystick(onDirectionChanged: widget.onDirectionChanged),
+            VirtualJoystick(
+              onDirectionChanged: widget.onDirectionChanged,
+              resetToken: widget.controlResetToken,
+            ),
             const Spacer(),
             ActionButtons(
-              onInteract: widget.onInteract,
-              onInventory: widget.onInventory,
-              onSettings: widget.onSettings,
-              onPause: widget.onPause,
+              onInteract: () {
+                AudioManager.instance.playClick();
+                widget.onInteract();
+              },
+              onInventory: () {
+                AudioManager.instance.playClick();
+                widget.onInventory();
+              },
+              onSettings: () {
+                AudioManager.instance.playClick();
+                widget.onSettings();
+              },
+              onPause: () {
+                AudioManager.instance.playClick();
+                widget.onPause();
+              },
             ),
           ],
         ),
@@ -619,6 +900,188 @@ class _GameHUDState extends State<GameHUD> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildOrchardSaplingSelector() {
+    final options = widget.orchardSaplingOptions;
+    final activeId =
+        options.any((o) => o.itemId == widget.selectedOrchardSaplingId)
+        ? widget.selectedOrchardSaplingId
+        : options.first.itemId;
+    return SizedBox(
+      height: 34,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        shrinkWrap: true,
+        itemCount: options.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final option = options[index];
+          final isActive = option.itemId == activeId;
+          return GestureDetector(
+            onTap: () => widget.onSelectOrchardSapling?.call(option.itemId),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: AppTheme.cozyHudPanel(
+                radius: 16,
+                color: isActive
+                    ? CozyPalette.meadowGreen
+                    : CozyPalette.hudGlass,
+                borderColor: isActive
+                    ? CozyPalette.cardCream
+                    : CozyPalette.hudBorder,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.park_rounded,
+                    size: 13,
+                    color: CozyPalette.honeyBright,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${option.label} (${option.quantity})',
+                    style: const TextStyle(
+                      color: CozyPalette.cardCream,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildOrchardActionBar() {
+    if (widget.orchardCanHarvest) {
+      return _buildToolButton(
+        icon: Icons.shopping_basket,
+        label: 'Harvest Fruit',
+        selected: true,
+        onPressed: widget.onQuickOrchardAction!,
+      );
+    }
+    if (widget.orchardCanWater) {
+      return _buildToolButton(
+        icon: Icons.water_drop,
+        label: 'Water Tree',
+        selected: true,
+        onPressed: widget.onQuickOrchardAction!,
+      );
+    }
+    return _buildToolButton(
+      icon: Icons.park_rounded,
+      label: 'Plant Sapling',
+      selected: true,
+      onPressed: widget.onQuickOrchardAction!,
+    );
+  }
+
+  Widget _buildAnimalFeedSelector() {
+    final options = widget.animalFeedOptions;
+    final activeId = options.any((o) => o.itemId == widget.selectedAnimalFeedId)
+        ? widget.selectedAnimalFeedId
+        : options.first.itemId;
+    return SizedBox(
+      height: 34,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        shrinkWrap: true,
+        itemCount: options.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final option = options[index];
+          final isActive = option.itemId == activeId;
+          return GestureDetector(
+            onTap: () => widget.onSelectAnimalFeed?.call(option.itemId),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: AppTheme.cozyHudPanel(
+                radius: 16,
+                color: isActive
+                    ? CozyPalette.meadowGreen
+                    : CozyPalette.hudGlass,
+                borderColor: isActive
+                    ? CozyPalette.cardCream
+                    : CozyPalette.hudBorder,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.grass,
+                    size: 13,
+                    color: CozyPalette.honeyBright,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${option.label} (${option.quantity})',
+                    style: const TextStyle(
+                      color: CozyPalette.cardCream,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildAnimalActionBar() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildToolButton(
+            icon: Icons.grass,
+            label: widget.animalFeedOptions.isNotEmpty ? 'Place Food' : 'Feed',
+            selected: widget.animalFeedOptions.isNotEmpty,
+            onPressed: widget.onQuickFeedAnimal!,
+          ),
+          if (widget.onQuickPetAnimal != null) ...[
+            const SizedBox(width: 8),
+            _buildToolButton(
+              icon: Icons.favorite_outline,
+              label: 'Pet',
+              selected: false,
+              onPressed: widget.onQuickPetAnimal!,
+            ),
+          ],
+          if (!widget.animalIsPet &&
+              widget.animalCanCollect &&
+              widget.onQuickCollectAnimal != null) ...[
+            const SizedBox(width: 8),
+            _buildToolButton(
+              icon: Icons.inventory_2_outlined,
+              label: 'Collect',
+              selected: true,
+              onPressed: widget.onQuickCollectAnimal!,
+            ),
+          ],
+          if (widget.animalIsPet && widget.onQuickTogglePetFollow != null) ...[
+            const SizedBox(width: 8),
+            _buildToolButton(
+              icon: widget.animalIsFollowing
+                  ? Icons.pause
+                  : Icons.directions_walk,
+              label: widget.animalIsFollowing ? 'Stay' : 'Follow',
+              selected: widget.animalIsFollowing,
+              onPressed: widget.onQuickTogglePetFollow!,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -746,50 +1209,56 @@ class _GameHUDState extends State<GameHUD> {
     required bool selected,
     required VoidCallback onPressed,
   }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x38000000),
-                blurRadius: 5,
-                offset: Offset(0, 2),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onPressed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x38000000),
+                  blurRadius: 5,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Material(
+              color: selected ? CozyPalette.meadowGreen : CozyPalette.hudGlass,
+              shape: CircleBorder(
+                side: BorderSide(
+                  color: selected
+                      ? CozyPalette.cardCream
+                      : CozyPalette.hudBorder,
+                  width: selected ? 2 : 1.5,
+                ),
               ),
-            ],
-          ),
-          child: Material(
-            color: selected ? CozyPalette.meadowGreen : CozyPalette.hudGlass,
-            shape: CircleBorder(
-              side: BorderSide(
-                color: selected ? CozyPalette.cardCream : CozyPalette.hudBorder,
-                width: selected ? 2 : 1.5,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onPressed,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Icon(icon, color: CozyPalette.cardCream, size: 20),
+                ),
               ),
             ),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPressed,
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Icon(icon, color: CozyPalette.cardCream, size: 20),
-              ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              color: selected ? const Color(0xFFD5F29E) : CozyPalette.cardCream,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              shadows: const [Shadow(color: Colors.black87, blurRadius: 3)],
             ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(
-            color: selected ? const Color(0xFFD5F29E) : CozyPalette.cardCream,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            shadows: const [Shadow(color: Colors.black87, blurRadius: 3)],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

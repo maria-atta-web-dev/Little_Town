@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:my_little_town/app/app_router.dart';
 import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/core/audio/audio_manager.dart';
 import 'package:my_little_town/core/constants/app_constants.dart';
 import 'package:my_little_town/core/services/service_locator.dart';
 import 'package:my_little_town/data/models/player_save.dart';
@@ -51,6 +52,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
   void initState() {
     super.initState();
     _checkExistingSave();
+    AudioManager.instance.playMusic(AudioManager.menuMusicTrack);
   }
 
   Future<void> _checkExistingSave() async {
@@ -141,22 +143,29 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     }
   }
 
-  void _continueGame(BuildContext context) {
+  Future<void> _continueGame(BuildContext context) async {
     if (!_hasExistingSave) {
       _showNoSaveDialog(context);
       return;
     }
-    Navigator.of(context).pushNamed(
+    await Navigator.of(context).pushNamed(
       AppRouter.gameRoute,
       arguments: const {'loadExistingSave': true},
     );
+    if (mounted) {
+      AudioManager.instance.playMusic(AudioManager.menuMusicTrack);
+      _checkExistingSave();
+    }
   }
 
-  void _openCharacterCustomization(BuildContext context) {
-    Navigator.of(context).pushNamed(
+  Future<void> _openCharacterCustomization(BuildContext context) async {
+    await Navigator.of(context).pushNamed(
       AppRouter.characterCustomizationRoute,
       arguments: const {'startGameOnSave': false},
     );
+    if (mounted) {
+      AudioManager.instance.playMusic(AudioManager.menuMusicTrack);
+    }
   }
 
   void _showNoSaveDialog(BuildContext context) {
@@ -192,20 +201,65 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
   }
 
   void _showCredits(BuildContext context) {
-    showAboutDialog(
+    showDialog<void>(
       context: context,
-      applicationName: kAppName,
-      applicationVersion: '1.0.0+1',
-      children: const [
-        Text(
-          'My Little Town: Pixel Days\n'
-          'A cozy pixel farm life game.\n\n'
-          'Built with Flutter and Flame.\n'
-          'Features: character customization, farming, animals, NPCs,\n'
-          'dialogue, gifting, quests, crafting, fishing, cooking,\n'
-          'weather, and seasons.',
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.eco, color: CozyPalette.forestGreen),
+            SizedBox(width: 8),
+            Expanded(child: Text('Credits')),
+          ],
         ),
-      ],
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'My Little Town: Pixel Days',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: CozyPalette.forestGreen,
+              ),
+            ),
+            SizedBox(height: 2),
+            Text(
+              'Version 1.0.0+1',
+              style: TextStyle(fontSize: 12.5, color: CozyPalette.inkMuted),
+            ),
+            SizedBox(height: 12),
+            Text(
+              'Developed by:',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: CozyPalette.timberDark,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text('• Maria', style: TextStyle(fontSize: 14)),
+            SizedBox(height: 3),
+            Text('• Azka', style: TextStyle(fontSize: 14)),
+            SizedBox(height: 3),
+            Text('• Jumaira', style: TextStyle(fontSize: 14)),
+            SizedBox(height: 12),
+            Text(
+              'Built with Flutter, Dart, Flame, and Hive.',
+              style: TextStyle(fontSize: 12.5, color: CozyPalette.inkMuted),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              AudioManager.instance.playClick();
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -493,7 +547,12 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     return SizedBox(
       width: width,
       child: ElevatedButton.icon(
-        onPressed: onPressed,
+        onPressed: onPressed == null
+            ? null
+            : () {
+                AudioManager.instance.playClick();
+                onPressed();
+              },
         icon: Icon(icon, size: 20),
         label: Text(label, style: const TextStyle(fontSize: 15.5)),
         style: ElevatedButton.styleFrom(

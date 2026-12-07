@@ -8,8 +8,26 @@ enum PlayerAnimationState {
   /// Character is walking.
   walking,
 
-  /// Character is using a tool (hoe, watering can, harvesting).
+  /// Character is running.
+  running,
+
+  /// Character is performing a gameplay action or using a tool.
   toolUse,
+}
+
+/// Specific gameplay action rendered during [PlayerAnimationState.toolUse].
+enum PlayerActionType {
+  hoe,
+  plant,
+  water,
+  harvest,
+  feed,
+  collect,
+  fish,
+  eat,
+  cook,
+  wash,
+  interact,
 }
 
 /// Cardinal facing directions for the player character.

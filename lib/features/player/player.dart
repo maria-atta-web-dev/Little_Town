@@ -8,6 +8,7 @@ import 'player_component.dart';
 import 'player_controller.dart';
 import 'player_model.dart';
 
+export 'character_renderer.dart';
 export 'player_component.dart';
 export 'player_controller.dart';
 export 'player_model.dart';
@@ -76,8 +77,8 @@ class PlayerFeatureImpl implements PlayerFeature {
     syncPosition();
   }
 
-  /// Triggers the tool-use animation on the player character.
-  void useTool() {
-    playerComponent.useTool();
+  /// Triggers the contextual gameplay action animation on the player character.
+  void useTool([PlayerActionType action = PlayerActionType.hoe]) {
+    playerComponent.useTool(action);
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:my_little_town/app/app_router.dart';
 import 'package:my_little_town/app/app_theme.dart';
+import 'package:my_little_town/core/audio/audio_manager.dart';
 import 'package:my_little_town/core/constants/app_constants.dart';
 import 'package:my_little_town/core/errors/error_handler.dart';
 import 'package:my_little_town/core/services/service_locator.dart';
@@ -18,7 +19,6 @@ import 'package:my_little_town/features/crafting/crafting.dart';
 import 'package:my_little_town/features/economy/economy.dart';
 import 'package:my_little_town/features/economy/selling.dart';
 import 'package:my_little_town/features/farming/building_interior.dart';
-import 'package:my_little_town/features/farming/environment.dart';
 import 'package:my_little_town/features/farming/farming_system.dart';
 import 'package:my_little_town/features/farming/orchard.dart';
 import 'package:my_little_town/features/fishing/fishing.dart';
@@ -32,11 +32,14 @@ import 'package:my_little_town/game/my_little_town_game.dart';
 import 'package:my_little_town/game/world/game_world.dart';
 import 'package:my_little_town/presentation/screens/settings_screen.dart';
 
+import 'bank_screen/bank_screen.dart';
 import 'cooking_screen/cooking_screen.dart';
 import 'crafting_screen/crafting_screen.dart';
 import 'hiring_screen/hiring_screen.dart';
+import 'hospital_screen/hospital_screen.dart';
 import 'inventory_screen/inventory_screen.dart';
 import 'market_screen/market_screen.dart';
+import 'police_station_screen/police_station_screen.dart';
 import 'quest_screen/quest_screen.dart';
 import 'restaurant_screen/restaurant_screen.dart';
 import 'shop_screen/shop_screen.dart';
@@ -60,12 +63,23 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   String _feedbackMessage = 'Welcome to your farm!';
   bool _dialogOpen = false;
   bool _doorTransitioning = false;
+  String? _selectedAnimalFeedId;
+  String? _selectedOrchardSaplingId;
+  int _controlResetToken = 0;
+
+  void _resetMovementControls() {
+    _world.stopMovement();
+    if (mounted) {
+      setState(() => _controlResetToken++);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _restoreSaveIfRequested();
+    AudioManager.instance.playMusic(AudioManager.gameplayMusicTrack);
   }
 
   @override
@@ -80,7 +94,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
+      _resetMovementControls();
       _saveGameState();
+      AudioManager.instance.pauseMusic();
+    } else if (state == AppLifecycleState.resumed) {
+      AudioManager.instance.resumeMusic();
     }
   }
 
@@ -188,11 +206,32 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           _openCustomization();
         case InteriorStationType.stove:
           _openCooking();
+        case InteriorStationType.fridge:
+          _openFridgeDialog();
+        case InteriorStationType.sink:
+          final res = _world.washAtSink();
+          if (res.success) {
+            AudioManager.instance.playSfx('wash');
+            _saveGameState();
+          }
+          _setFeedback(res.message);
+        case InteriorStationType.shower:
+          final res = _world.takeShower();
+          if (res.success) {
+            AudioManager.instance.playSfx('wash');
+            _saveGameState();
+          }
+          _setFeedback(res.message);
         case InteriorStationType.storage:
           _openStorage();
         case InteriorStationType.shopCounter:
           _openShop();
         case InteriorStationType.supermarketShelf:
+          _openSupermarket(
+            initialAisle: station.id == 'supermarket_shelf_left'
+                ? SupermarketAisle.seeds
+                : SupermarketAisle.toolsAndLand,
+          );
         case InteriorStationType.supermarketCheckout:
           _openSupermarket();
         case InteriorStationType.restaurantCounter:
@@ -220,103 +259,108 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       return;
     }
 
-    final nearestNPC = _npcFeature.nearestNPC(
-      worldPos,
-      _world.playerFeature.config.interactionRange,
-    );
-    if (nearestNPC != null) {
-      _openNPCInteraction(nearestNPC.id);
+    final prompt = _world.currentInteractionPrompt();
+    if (prompt == null) {
+      _setFeedback('Move near a door, neighbor, animal, or pond.');
       return;
     }
 
-    final nearestAnimal = _world.nearestAnimal(worldPos);
-    if (nearestAnimal != null) {
-      _openAnimalInteraction(nearestAnimal.id);
-      return;
-    }
-
-    final nearestStation = _world.nearestFeedingStation(worldPos);
-    if (nearestStation != null) {
-      _openFeedingStation(nearestStation);
-      return;
-    }
-
-    final nearestGate = _world.nearestGate(worldPos);
-    if (nearestGate != null) {
-      _world.toggleEnclosureGate(nearestGate);
-      _setFeedback(
-        nearestGate.isOpen
-            ? 'Opened ${nearestGate.enclosure.name} gate.'
-            : 'Closed ${nearestGate.enclosure.name} gate.',
-      );
-      return;
-    }
-
-    final playerRect = ui.Rect.fromCenter(
-      center: ui.Offset(worldPos.x, worldPos.y),
-      width: 26,
-      height: 26,
-    );
-    final chestObj = _world.environmentManager.objectNear(worldPos, 38.0);
-    if (chestObj != null && chestObj.id == 'farm_storage_chest') {
-      _openStorage();
-      return;
-    }
-    if (chestObj != null && chestObj.id == 'wool_packing_station') {
-      final res = _world.packWool();
-      if (res.success) {
-        _saveGameState();
-      }
-      _setFeedback(res.message);
-      return;
-    }
-    final orchardSlot = _world.orchardManager.nearestSlot(worldPos);
-    if (orchardSlot != null) {
-      _openOrchardInteraction(orchardSlot);
-      return;
-    }
-
-    final marketObj = _world.environmentManager.objectOverlapping(
-      playerRect,
-      id: 'market_stall',
-    );
-    if (marketObj != null) {
-      _openMarketStall();
-      return;
-    }
-
-    final door = _world.buildingInteriors.doorNear(playerRect);
-    if (door != null) {
-      final doorTitle = _world.buildingInteriors.titleFor(
-        door,
-        playerName: _world.playerName,
-      );
-      _runDoorTransition(() {
-        _world.enterBuilding(door);
-        _world.reportQuestProgress(
-          ObjectiveType.enterBuilding,
-          door.buildingId,
+    switch (prompt.kind) {
+      case InteractionKind.buildingDoor:
+        final doorPlayerRect = ui.Rect.fromCenter(
+          center: ui.Offset(worldPos.x, worldPos.y),
+          width: 26,
+          height: 26,
         );
-        _setFeedback('Entered $doorTitle.');
-      });
-      return;
+        final door = _world.buildingInteriors.doorNear(doorPlayerRect);
+        if (door != null) {
+          final doorTitle = _world.buildingInteriors.titleFor(
+            door,
+            playerName: _world.playerName,
+          );
+          _runDoorTransition(() {
+            _world.enterBuilding(door);
+            _world.reportQuestProgress(
+              ObjectiveType.enterBuilding,
+              door.buildingId,
+            );
+            _setFeedback('Entered $doorTitle.');
+          });
+        }
+      case InteractionKind.npc:
+        if (prompt.targetId != null) {
+          _openNPCInteraction(prompt.targetId!);
+        }
+      case InteractionKind.animal:
+        if (prompt.targetId != null) {
+          _openAnimalInteraction(prompt.targetId!);
+        }
+      case InteractionKind.feedingStation:
+        if (prompt.targetId != null) {
+          final station = _animals.feedingStationFor(prompt.targetId!);
+          if (station != null) {
+            _openFeedingStation(station);
+          }
+        }
+      case InteractionKind.communityGarden:
+        final res = _world.waterCommunityGarden();
+        if (res.success) {
+          AudioManager.instance.playSfx('water');
+          _saveGameState();
+        }
+        _setFeedback(res.message);
+      case InteractionKind.parkBench:
+        final res = _world.restOnParkBench();
+        if (res.success) _saveGameState();
+        _setFeedback(res.message);
+      case InteractionKind.playground:
+        final res = _world.inspectPlayground();
+        _setFeedback(res.message);
+      case InteractionKind.gate:
+        final nearestGate = _world.nearestGate(worldPos);
+        if (nearestGate != null) {
+          _world.toggleEnclosureGate(nearestGate);
+          _world.playerFeature.useTool(PlayerActionType.interact);
+          _setFeedback(
+            nearestGate.isOpen
+                ? 'Opened ${nearestGate.enclosure.name} gate.'
+                : 'Closed ${nearestGate.enclosure.name} gate.',
+          );
+        }
+      case InteractionKind.storageChest:
+        _world.playerFeature.useTool(PlayerActionType.interact);
+        _openStorage();
+      case InteractionKind.woolPacking:
+        final res = _world.packWool();
+        if (res.success) {
+          _world.playerFeature.useTool(PlayerActionType.collect);
+          _saveGameState();
+        }
+        _setFeedback(res.message);
+      case InteractionKind.orchardTree:
+        final orchardSlot = prompt.targetId != null
+            ? _world.orchardManager.slots.cast<dynamic>().firstWhere(
+                (s) => s.slotId == prompt.targetId,
+                orElse: () => _world.orchardManager.nearestSlot(worldPos),
+              )
+            : _world.orchardManager.nearestSlot(worldPos);
+        if (orchardSlot != null) {
+          _openOrchardInteraction(orchardSlot);
+        }
+      case InteractionKind.marketStall:
+        _openMarketStall();
+      case InteractionKind.pond:
+        _openFishingDialog();
+      case InteractionKind.farmPlot:
+        _performFarmingAction(worldPos);
+      case InteractionKind.interiorStation:
+        break;
     }
-
-    if (EnvironmentManager.pondRect.inflate(18).overlaps(playerRect)) {
-      _openFishingDialog();
-      return;
-    }
-
-    if (_farming.isNearPlot(worldPos)) {
-      _performFarmingAction(worldPos);
-      return;
-    }
-
-    _setFeedback('Move near a door, neighbor, animal, or pond.');
   }
 
   void _runDoorTransition(VoidCallback action) {
     if (_doorTransitioning) return;
+    _resetMovementControls();
     setState(() => _doorTransitioning = true);
     Future<void>.delayed(const Duration(milliseconds: 110), () {
       if (!mounted) return;
@@ -349,8 +393,24 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     }
 
     if (result == FarmingActionResult.success) {
-      _world.playerFeature.useTool();
+      final actionType = switch (tool) {
+        ToolType.hoe => PlayerActionType.hoe,
+        ToolType.seeds => PlayerActionType.plant,
+        ToolType.wateringCan => PlayerActionType.water,
+        ToolType.harvest || ToolType.none => PlayerActionType.harvest,
+      };
+      _world.playerFeature.useTool(actionType);
       _world.consumeEnergy(2);
+      switch (tool) {
+        case ToolType.hoe:
+        case ToolType.seeds:
+          AudioManager.instance.playSfx('hoe');
+        case ToolType.wateringCan:
+          AudioManager.instance.playSfx('water');
+        case ToolType.harvest:
+        case ToolType.none:
+          AudioManager.instance.playSfx('harvest');
+      }
       if (tool == ToolType.harvest && harvestedCropId != null) {
         _world.reportQuestProgress(ObjectiveType.harvestCrop, harvestedCropId);
       } else if (tool == ToolType.wateringCan) {
@@ -378,42 +438,218 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _openFarmhouseSleep() {
+  void _openFridgeDialog() {
     if (_dialogOpen) return;
     _dialogOpen = true;
-    _world.setMovementInput(const MovementInput());
+    final edibleInventory = <({String id, String name, int qty, int gain})>[
+      for (final slot in _inventory.slots)
+        if (energyRestoreForItem(slot.itemId) > 0)
+          (
+            id: slot.itemId,
+            name:
+                _world.itemRegistry.itemById(slot.itemId)?.name ??
+                AppTheme.formatDisplayId(slot.itemId),
+            qty: slot.quantity,
+            gain: energyRestoreForItem(slot.itemId),
+          ),
+    ];
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Row(
+      builder: (ctx) => AlertDialog(
+        title: const Row(
           children: [
-            const Icon(Icons.bedtime_rounded, color: CozyPalette.honeyGold),
-            const SizedBox(width: 8),
-            Expanded(child: Text(_world.farmhouseTitle)),
+            Icon(Icons.kitchen, color: CozyPalette.forestGreen),
+            SizedBox(width: 8),
+            Text('Kitchen Fridge'),
           ],
         ),
-        content: const Text(
-          'Rest until morning? Your energy will be restored to 100% and your progress will be saved.',
-          style: TextStyle(color: CozyPalette.inkMuted, height: 1.4),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320, maxHeight: 320),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Energy: ${_world.energy}% • Hunger: ${_world.hunger}%',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: CozyPalette.forestGreen,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (edibleInventory.isEmpty)
+                  const Text(
+                    'No ready-to-eat dishes or fruits in your Bag. Cook at the stove or check Farm Storage!',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: CozyPalette.inkMuted,
+                    ),
+                  )
+                else
+                  for (final food in edibleInventory)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          final eatRes = _world.eatFood(food.id);
+                          if (eatRes.success) _saveGameState();
+                          _setFeedback(eatRes.message);
+                        },
+                        child: Text(
+                          'Eat ${food.name} (${food.qty}) • +${food.gain}%⚡',
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Stay Awake'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              final salaryNotes = _world.sleepUntilMorning();
-              await _saveGameState();
-              if (mounted) {
-                final salaryText = salaryNotes.isEmpty
-                    ? ''
-                    : ' (${salaryNotes.join(', ')})';
-                _setFeedback('Good morning! Energy 100%$salaryText');
-              }
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openStorage();
             },
-            child: const Text('Sleep & Save'),
+            child: const Text('Pantry Storage'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    ).whenComplete(() => _dialogOpen = false);
+  }
+
+  Future<void> _openFarmhouseSleep() async {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    _resetMovementControls();
+    var confirmed = false;
+    try {
+      confirmed =
+          await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(
+                    Icons.bedtime_rounded,
+                    color: CozyPalette.honeyGold,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_world.farmhouseTitle)),
+                ],
+              ),
+              content: const Text(
+                'Rest until morning? Your energy will be restored to 100%, daily worker wages settle, and your progress will be saved.',
+                style: TextStyle(color: CozyPalette.inkMuted, height: 1.4),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    AudioManager.instance.playClick();
+                    Navigator.pop(dialogContext, false);
+                  },
+                  child: const Text('Stay Awake'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    AudioManager.instance.playClick();
+                    Navigator.pop(dialogContext, true);
+                  },
+                  child: const Text('Sleep & Save'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    } finally {
+      _dialogOpen = false;
+    }
+    if (!confirmed || !mounted) return;
+    await _saveGameState();
+    final salaryNotes = _world.sleepUntilMorning();
+    AudioManager.instance.playSfx('sleep');
+    await _saveGameState();
+    if (!mounted) return;
+    final newDay = _world.gameTime.day;
+    final salaryText = salaryNotes.isEmpty
+        ? ''
+        : ' (${salaryNotes.join(', ')})';
+    final activeMission = _world.currentObjectiveHint()?.label;
+    _setFeedback('Day $newDay begins! Energy 100%$salaryText');
+    _showNewDayTransitionDialog(
+      newDay: newDay,
+      salaryNotes: salaryNotes,
+      activeMission: activeMission,
+    );
+  }
+
+  void _showNewDayTransitionDialog({
+    required int newDay,
+    required List<String> salaryNotes,
+    String? activeMission,
+  }) {
+    if (_dialogOpen || !mounted) return;
+    _dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.wb_sunny_rounded, color: CozyPalette.honeyGold),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Day $newDay Begins!')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Good morning, ${_world.playerName}! You rested well in your farmhouse bed.',
+              style: const TextStyle(height: 1.35),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              '• Energy restored to 100%\n'
+              '• Clock reset to 06:00 AM\n'
+              '• Crops, orchard & village schedules updated',
+              style: TextStyle(fontSize: 13, color: CozyPalette.forestGreen),
+            ),
+            if (activeMission != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Active Mission: $activeMission',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: CozyPalette.timberDark,
+                ),
+              ),
+            ],
+            if (salaryNotes.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Workers: ${salaryNotes.join(', ')}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: CozyPalette.inkMuted,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              AudioManager.instance.playClick();
+              Navigator.pop(ctx);
+            },
+            child: const Text('Start New Day'),
           ),
         ],
       ),
@@ -496,6 +732,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     ElevatedButton(
                       onPressed: () {
                         _fishingFeature.cast();
+                        _world.playerFeature.useTool(PlayerActionType.fish);
                         setDialogState(() {});
                       },
                       child: const Text('Cast Line'),
@@ -507,6 +744,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       ),
                       onPressed: () {
                         final catchResult = _fishingFeature.attemptCatch();
+                        _world.playerFeature.useTool(PlayerActionType.fish);
                         if (catchResult.success &&
                             catchResult.fishData != null) {
                           _world.reportQuestProgress(
@@ -553,7 +791,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       _world.setMovementInput(const MovementInput());
       final playerPos = _world.playerFeature.movementController.position;
       _dialogue.start(npcId);
-      _npcFeature.startConversation(npcId, playerPosition: playerPos);
+      _npcFeature.startConversation(
+        npcId,
+        playerPosition: playerPos,
+        currentGameDay: _world.gameTime.day,
+      );
       _world.reportQuestProgress(ObjectiveType.talkToNpc, npcId);
       _world.notifyHud();
 
@@ -615,7 +857,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
     _dialogOpen = true;
     _world.setMovementInput(const MovementInput());
-    _animals.componentFor(animalId)?.triggerHappyReaction();
+    final comp = _animals.componentFor(animalId);
+    if (comp != null &&
+        (comp.behaviorState == AnimalBehaviorState.idle ||
+            comp.behaviorState == AnimalBehaviorState.resting)) {
+      comp.triggerHappyReaction();
+    }
 
     final compatibleIds = _animals.compatibleFeedsFor(state.type);
     final ownedFeedIds = compatibleIds
@@ -623,15 +870,19 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         .toList();
     final incompatibleFeedIds = _inventory.slots
         .map((s) => s.itemId)
-        .where(
-          (id) =>
-              !compatibleIds.contains(id) &&
-              (id.startsWith('feed_') ||
-                  id.startsWith('seed_') ||
-                  id == 'carrot' ||
-                  id == 'turnip' ||
-                  id == 'food_bread'),
-        )
+        .where((id) {
+          if (compatibleIds.contains(id)) return false;
+          final def = _world.itemRegistry.itemById(id);
+          if (def != null &&
+              (def.category == ItemCategory.seed ||
+                  def.category == ItemCategory.crop ||
+                  def.category == ItemCategory.food)) {
+            return true;
+          }
+          return id.startsWith('feed_') ||
+              id == 'animal_feed' ||
+              id == 'material_fiber';
+        })
         .toSet()
         .toList();
 
@@ -641,6 +892,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       builder: (dialogContext) => _AnimalInteractionDialog(
         animal: data,
         state: state,
+        inventory: _inventory,
         itemRegistry: _world.itemRegistry,
         ownedFeedIds: ownedFeedIds,
         otherFoodIds: incompatibleFeedIds,
@@ -670,21 +922,26 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       return;
     }
 
-    final feedId = _inventory.has('animal_feed', 1)
-        ? 'animal_feed'
-        : data.feedItemId;
-    if (!_inventory.has(feedId, 1)) {
+    final compatible = _animals.compatibleFeedsFor(station.animalType);
+    final ownedCompatible = <String>[
+      if (_inventory.has(data.feedItemId, 1)) data.feedItemId,
+      if (_inventory.has('animal_feed', 1)) 'animal_feed',
+      for (final id in compatible)
+        if (_inventory.has(id, 1)) id,
+    ];
+    if (ownedCompatible.isEmpty) {
       _setFeedback(
-        'You need Animal Feed or ${AppTheme.formatDisplayId(data.feedItemId)} for ${enclosure.name}.',
+        'You need ${AppTheme.formatDisplayId(data.feedItemId)} or Animal Feed for ${enclosure.name}.',
       );
       return;
     }
 
-    final result = _animals.feedEnclosure(station.enclosureId, feedId);
+    final feedId = ownedCompatible.first;
+    final result = _world.feedEnclosureFromInventory(
+      station.enclosureId,
+      feedId,
+    );
     if (result.success) {
-      _inventory.remove(feedId, 1);
-      _world.reportQuestProgress(ObjectiveType.feedAnimal, 'any');
-      _world.notifyHud();
       _saveGameState();
     }
     _setFeedback(result.message);
@@ -699,15 +956,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }
 
   void _collectProduct(String animalId) {
-    final result = _animals.collectProduct(animalId);
+    final result = _world.collectAnimalProduct(animalId);
     if (result.success) {
-      _inventory.add(
-        result.itemId,
-        result.quantity,
-        _world.itemRegistry.itemById(result.itemId),
-      );
-      _world.reportQuestProgress(ObjectiveType.collectProduct, result.itemId);
-      _world.notifyHud();
       _saveGameState();
     }
     _setFeedback(result.message);
@@ -879,7 +1129,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _saveGameState();
   }
 
-  Future<void> _openSupermarket() async {
+  Future<void> _openSupermarket({
+    SupermarketAisle initialAisle = SupermarketAisle.feedAndSupplies,
+  }) async {
     await Navigator.push<void>(
       context,
       _cozyRoute(
@@ -890,9 +1142,18 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           unlockedPlotTier: _world.unlockedPlotTier,
           hoeTier: _world.hoeTier,
           wateringTier: _world.wateringTier,
+          initialAisle: initialAisle,
           onExpandFarmLand: _world.expandFarmLand,
           onUpgradeHoe: () => _world.upgradeTool(ToolType.hoe),
           onUpgradeWateringCan: () => _world.upgradeTool(ToolType.wateringCan),
+          canClaimSeedRelief: _world.canClaimSeedRelief,
+          onClaimSeedRelief: () {
+            final res = _world.claimEmergencySeedRelief();
+            if (res.success) {
+              _saveGameState();
+            }
+            return res;
+          },
           onPurchased: (itemId, qty) {
             _world.reportQuestProgress(ObjectiveType.buyItem, itemId, qty);
             _world.notifyHud();
@@ -961,6 +1222,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           itemRegistry: _world.itemRegistry,
           energy: _world.energy,
           onRestoreEnergy: _world.restoreEnergy,
+          onRestoreHunger: _world.adjustHunger,
           onChanged: () {
             _world.notifyHud();
             _saveGameState();
@@ -973,147 +1235,90 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _saveGameState();
   }
 
-  void _openBankDialog() {
-    if (_dialogOpen) return;
-    _dialogOpen = true;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.account_balance, color: CozyPalette.honeyGold),
-              SizedBox(width: 8),
-              Text('Town Bank'),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Wallet: ${_economy.coins} coins'),
-              Text(
-                'Bank Savings: ${_world.bankCoins} coins',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: CozyPalette.forestGreen,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: _economy.coins >= 50
-                        ? () {
-                            final r = _world.depositToBank(50);
-                            setDlgState(() {});
-                            _setFeedback(r.message);
-                            _saveGameState();
-                          }
-                        : null,
-                    child: const Text('Deposit 50'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _world.bankCoins >= 50
-                        ? () {
-                            final r = _world.withdrawFromBank(50);
-                            setDlgState(() {});
-                            _setFeedback(r.message);
-                            _saveGameState();
-                          }
-                        : null,
-                    child: const Text('Withdraw 50'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
-            ),
-          ],
+  Future<void> _openBankDialog() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => BankScreen(
+          economy: _economy,
+          bankCoinsProvider: () => _world.bankCoins,
+          transactionsProvider: () => _world.bankTransactions,
+          onDeposit: (amount) {
+            final res = _world.depositToBank(amount);
+            if (res.success) {
+              _setFeedback(res.message);
+              _saveGameState();
+            }
+            return res;
+          },
+          onWithdraw: (amount) {
+            final res = _world.withdrawFromBank(amount);
+            if (res.success) {
+              _setFeedback(res.message);
+              _saveGameState();
+            }
+            return res;
+          },
+          onClose: () => Navigator.pop(context),
         ),
       ),
-    ).whenComplete(() => _dialogOpen = false);
+    );
+    _world.notifyHud();
+    _saveGameState();
   }
 
-  void _openClinicDialog() {
-    if (_dialogOpen) return;
-    _dialogOpen = true;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.local_hospital, color: CozyPalette.terracotta),
-            SizedBox(width: 8),
-            Text('Town Clinic'),
-          ],
+  Future<void> _openClinicDialog() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => HospitalScreen(
+          economy: _economy,
+          energyProvider: () => _world.energy,
+          onFirstAid: () {
+            final res = _world.clinicFirstAid();
+            if (res.success) {
+              _setFeedback(res.message);
+              _saveGameState();
+            }
+            return res;
+          },
+          onCheckup: () {
+            final res = _world.clinicCheckup();
+            if (res.success) {
+              _setFeedback(res.message);
+              _saveGameState();
+            }
+            return res;
+          },
+          onClose: () => Navigator.pop(context),
         ),
-        content: Text(
-          'Current Energy: ${_world.energy}%\nTake a quick first-aid rest (free up to 50%) or a full tonic checkup (15 coins, 100%).',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-          OutlinedButton(
-            onPressed: _world.energy < 50
-                ? () {
-                    _world.restoreEnergy(50 - _world.energy);
-                    Navigator.pop(ctx);
-                    _setFeedback('Clinic first-aid restored energy to 50%!');
-                    _saveGameState();
-                  }
-                : null,
-            child: const Text('First Aid (Free)'),
-          ),
-          ElevatedButton(
-            onPressed: _economy.canAfford(15) && _world.energy < 100
-                ? () {
-                    _economy.removeCoins(15);
-                    _world.restoreEnergy(100);
-                    Navigator.pop(ctx);
-                    _setFeedback('Full clinic checkup! Energy 100%.');
-                    _saveGameState();
-                  }
-                : null,
-            child: const Text('Checkup (15c)'),
-          ),
-        ],
       ),
-    ).whenComplete(() => _dialogOpen = false);
+    );
+    _world.notifyHud();
+    _saveGameState();
   }
 
-  void _openPoliceDialog() {
-    if (_dialogOpen) return;
-    _dialogOpen = true;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.local_police, color: Color(0xFF335C81)),
-            SizedBox(width: 8),
-            Text('Police Station'),
-          ],
+  Future<void> _openPoliceDialog() async {
+    await Navigator.push<void>(
+      context,
+      _cozyRoute(
+        (context) => PoliceStationScreen(
+          safetyStatusProvider: _world.townSafetyStatus,
+          onCheckLostTools: () {
+            final res = _world.claimLostFoundToolAssistance();
+            if (res.success) {
+              _setFeedback(res.message);
+              _saveGameState();
+            }
+            return res;
+          },
+          onOpenQuests: _openQuests,
+          onClose: () => Navigator.pop(context),
         ),
-        content: const Text(
-          'Town Safety Report: All neighborhoods, farms, and shops are peaceful today.\n\nTip: Keep enclosure gates closed when not inside so pets and livestock stay tidy.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
       ),
-    ).whenComplete(() => _dialogOpen = false);
+    );
+    _world.notifyHud();
+    _saveGameState();
   }
 
   Future<void> _openQuests() async {
@@ -1157,8 +1362,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           cookingFeature: _cookingFeature,
           inventory: _inventory,
           onClose: () => Navigator.pop(context),
-          onDishCooked: (energyRestored) {
-            _world.restoreEnergy(energyRestored);
+          onDishCooked: (_) {
+            _world.playerFeature.useTool(PlayerActionType.cook);
+            AudioManager.instance.playSfx('cook');
+            _setFeedback(
+              'Cooked fresh meal! Check your Bag to eat or sell it.',
+            );
           },
         ),
       ),
@@ -1366,6 +1575,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             builder: (context, _, _) {
               final timeOfDay = _formatTimeOfDay(world.gameTime.secondsOfDay);
               final seedQuantities = _getSeedQuantities();
+              final nearbyTargets = _dialogOpen
+                  ? const <InteractionPrompt>[]
+                  : world.nearbyInteractionPrompts();
               final prompt = _dialogOpen
                   ? null
                   : world.currentInteractionPrompt();
@@ -1381,17 +1593,63 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                   objectiveAngle = math.atan2(diff.y, diff.x);
                 }
               }
+              final animalId = prompt?.kind == InteractionKind.animal
+                  ? prompt?.targetId
+                  : null;
+              final animalState = animalId != null
+                  ? _animals.stateFor(animalId)
+                  : null;
+              final animalData = animalState != null
+                  ? _animals.dataFor(animalState.type)
+                  : null;
+              final animalFeedOptions = animalState != null
+                  ? [
+                      for (final id in _animals.compatibleFeedsFor(
+                        animalState.type,
+                      ))
+                        if (_inventory.has(id, 1))
+                          (
+                            itemId: id,
+                            label:
+                                _world.itemRegistry.itemById(id)?.name ??
+                                AppTheme.formatDisplayId(id),
+                            quantity: _inventory.quantityOf(id),
+                          ),
+                    ]
+                  : const <({String itemId, String label, int quantity})>[];
+              final orchardSlot = prompt?.kind == InteractionKind.orchardTree
+                  ? _world.orchardManager.nearestSlot(
+                      world.playerFeature.movementController.position,
+                    )
+                  : null;
+              final orchardSaplingOptions =
+                  orchardSlot != null && !orchardSlot.isPlanted
+                  ? [
+                      for (final def in _world.orchardManager.registry.all)
+                        if (_inventory.has(def.saplingItemId, 1))
+                          (
+                            itemId: def.saplingItemId,
+                            label: def.name,
+                            quantity: _inventory.quantityOf(def.saplingItemId),
+                          ),
+                    ]
+                  : const <({String itemId, String label, int quantity})>[];
               return GameHUD(
                 coins: _economy.coins,
                 day: world.gameTime.day,
                 timeOfDay: timeOfDay,
                 energy: world.energy,
+                hunger: world.hunger,
+                hygiene: world.hygiene,
                 seasonLabel: world.seasonFeature.seasonData.name,
                 weatherLabel: world.weatherFeature.weatherData.name,
                 interactionLabel: prompt?.label,
                 interactionKind: prompt?.kind,
                 interactionEnabled: prompt?.enabled ?? true,
                 interactionDisabledReason: prompt?.disabledReason,
+                nearbyTargets: nearbyTargets,
+                onSelectTarget: _world.selectInteractionTarget,
+                controlResetToken: _controlResetToken,
                 objectiveLabel: objective?.label,
                 objectiveInstruction: objective?.instruction,
                 objectiveReward: objective?.rewardText,
@@ -1416,6 +1674,96 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 onCustomize: _openCustomization,
                 onHelp: () => _openBeginnerGuide(markCompleteOnClose: false),
                 onSave: () => _saveGameState(showFeedback: true),
+                animalCanCollect:
+                    animalState?.productionState ==
+                    AnimalProductionState.productReady,
+                animalIsPet: animalData?.isPet ?? false,
+                animalIsFollowing: animalState?.isFollowingPlayer ?? false,
+                animalFeedOptions: animalFeedOptions,
+                selectedAnimalFeedId: _selectedAnimalFeedId,
+                onSelectAnimalFeed: (id) {
+                  setState(() {
+                    _selectedAnimalFeedId = id;
+                  });
+                  final name =
+                      _world.itemRegistry.itemById(id)?.name ??
+                      AppTheme.formatDisplayId(id);
+                  _setFeedback('Selected $name for feeding.');
+                },
+                onQuickFeedAnimal: animalId == null
+                    ? null
+                    : () {
+                        if (animalFeedOptions.isEmpty) {
+                          _openAnimalInteraction(animalId);
+                          return;
+                        }
+                        final chosen =
+                            animalFeedOptions.any(
+                              (o) => o.itemId == _selectedAnimalFeedId,
+                            )
+                            ? _selectedAnimalFeedId!
+                            : animalFeedOptions.first.itemId;
+                        _feedAnimalWithItem(animalId, chosen);
+                      },
+                onQuickPetAnimal: animalId == null || animalData == null
+                    ? null
+                    : () {
+                        _animals.componentFor(animalId)?.triggerHappyReaction();
+                        _setFeedback('${animalData.name} is happy to see you!');
+                      },
+                onQuickCollectAnimal: animalId == null
+                    ? null
+                    : () => _collectProduct(animalId),
+                onQuickTogglePetFollow: animalId == null
+                    ? null
+                    : () => _togglePetFollow(animalId),
+                orchardIsPlanted: orchardSlot?.isPlanted ?? false,
+                orchardCanWater:
+                    orchardSlot != null &&
+                    orchardSlot.isPlanted &&
+                    !orchardSlot.isRipe &&
+                    !orchardSlot.isWatered,
+                orchardCanHarvest: orchardSlot?.isRipe ?? false,
+                orchardSaplingOptions: orchardSaplingOptions,
+                selectedOrchardSaplingId: _selectedOrchardSaplingId,
+                onSelectOrchardSapling: (id) {
+                  setState(() {
+                    _selectedOrchardSaplingId = id;
+                  });
+                  final name =
+                      _world.itemRegistry.itemById(id)?.name ??
+                      AppTheme.formatDisplayId(id);
+                  _setFeedback('Selected $name for planting.');
+                },
+                onQuickOrchardAction: orchardSlot == null
+                    ? null
+                    : () {
+                        if (!orchardSlot.isPlanted &&
+                            orchardSaplingOptions.isNotEmpty) {
+                          final chosen =
+                              orchardSaplingOptions.any(
+                                (o) => o.itemId == _selectedOrchardSaplingId,
+                              )
+                              ? _selectedOrchardSaplingId!
+                              : orchardSaplingOptions.first.itemId;
+                          final res = _world.plantOrchardSapling(
+                            orchardSlot,
+                            chosen,
+                          );
+                          if (res.success) _saveGameState();
+                          _setFeedback(res.message);
+                        } else {
+                          _openOrchardInteraction(orchardSlot);
+                        }
+                      },
+                onExitBuilding: world.isInsideBuilding
+                    ? () {
+                        _runDoorTransition(() {
+                          _world.exitBuilding();
+                          _setFeedback('Stepped back outside.');
+                        });
+                      }
+                    : null,
               );
             },
           ),
@@ -1532,6 +1880,9 @@ class _NPCInteractionDialogState extends State<_NPCInteractionDialog> {
                   children: [
                     _topicButton('Hello!', 'greeting'),
                     _topicButton('How are you?', 'how_are_you'),
+                    if ((widget.npc.dialogue['community'] ?? const <String>[])
+                        .isNotEmpty)
+                      _topicButton('Town & Work', 'community'),
                     _topicButton('Do you need help?', 'help'),
                   ],
                 ),
@@ -1721,6 +2072,7 @@ class _AnimalInteractionDialog extends StatefulWidget {
   const _AnimalInteractionDialog({
     required this.animal,
     required this.state,
+    required this.inventory,
     required this.itemRegistry,
     required this.ownedFeedIds,
     required this.otherFoodIds,
@@ -1733,6 +2085,7 @@ class _AnimalInteractionDialog extends StatefulWidget {
 
   final AnimalData animal;
   final AnimalState state;
+  final InventoryFeature inventory;
   final ItemRegistry itemRegistry;
   final List<String> ownedFeedIds;
   final List<String> otherFoodIds;
@@ -1765,12 +2118,30 @@ class _AnimalInteractionDialogState extends State<_AnimalInteractionDialog> {
         AppTheme.formatDisplayId(itemId);
   }
 
+  String _productionStatusText(
+    AnimalData animal,
+    AnimalState state,
+    String productLabel,
+  ) {
+    if (state.productionState == AnimalProductionState.productReady) {
+      return '$productLabel: Ready to collect!';
+    }
+    if (state.productionState == AnimalProductionState.readyToProduce) {
+      final total = animal.produceIntervalSeconds;
+      final elapsed = state.secondsSinceProduced.clamp(0, total);
+      final pct = total > 0 ? ((elapsed * 100) ~/ total).clamp(0, 99) : 0;
+      return '$productLabel: Producing ($pct%)';
+    }
+    return '$productLabel: Feed first';
+  }
+
   @override
   Widget build(BuildContext context) {
     final animal = widget.animal;
     final state = widget.state;
     final isPet = animal.isPet;
     final isHungry = state.careState == AnimalCareState.hungry;
+    final isHappy = state.careState == AnimalCareState.happy;
     final canCollect =
         state.productionState == AnimalProductionState.productReady;
     final productLabel = _itemName(animal.produceItemId);
@@ -1779,6 +2150,9 @@ class _AnimalInteractionDialogState extends State<_AnimalInteractionDialog> {
     final collectLabel = animal.type == AnimalType.sheep
         ? 'Shear $productLabel'
         : 'Collect $productLabel';
+    final moodText = isHungry
+        ? 'Mood: Hungry — prefers $preferredFeedLabel'
+        : (isHappy ? 'Mood: Happy & well-fed' : 'Mood: Content');
 
     return SafeArea(
       child: AlertDialog(
@@ -1829,7 +2203,7 @@ class _AnimalInteractionDialogState extends State<_AnimalInteractionDialog> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Mood: ${isHungry ? 'Hungry — prefers $preferredFeedLabel' : 'Happy & cared for'}',
+                        moodText,
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: isHungry
@@ -1840,7 +2214,7 @@ class _AnimalInteractionDialogState extends State<_AnimalInteractionDialog> {
                       if (animal.produces) ...[
                         const SizedBox(height: 4),
                         Text(
-                          '$productLabel: ${canCollect ? 'Ready to collect!' : (state.productionState == AnimalProductionState.readyToProduce ? 'Producing soon...' : 'Feed first')}',
+                          _productionStatusText(animal, state, productLabel),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             color: canCollect
@@ -1878,7 +2252,9 @@ class _AnimalInteractionDialogState extends State<_AnimalInteractionDialog> {
                     children: [
                       for (final id in allFeedChoices)
                         ChoiceChip(
-                          label: Text(_itemName(id)),
+                          label: Text(
+                            '${_itemName(id)} (${widget.inventory.quantityOf(id)})',
+                          ),
                           selected: _selectedFeedId == id,
                           onSelected: (_) =>
                               setState(() => _selectedFeedId = id),

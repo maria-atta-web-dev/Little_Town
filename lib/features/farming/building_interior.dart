@@ -21,6 +21,9 @@ enum InteriorStationType {
   inspectProp,
   wardrobe,
   attendant,
+  sink,
+  shower,
+  fridge,
 }
 
 /// Visual category of an interior furniture piece or prop.
@@ -29,6 +32,9 @@ enum InteriorFurnitureKind {
   wardrobe,
   stove,
   fridge,
+  kitchenCounter,
+  sink,
+  shower,
   table,
   chair,
   lamp,
@@ -39,6 +45,14 @@ enum InteriorFurnitureKind {
   jobBoard,
   safe,
   noticeBoard,
+  bench,
+  plant,
+  medicalCabinet,
+  menuBoard,
+  checkoutBelt,
+  glassDisplay,
+  filingCabinet,
+  partition,
 }
 
 /// Positioned furniture or prop inside a building interior.
@@ -156,7 +170,7 @@ class BuildingInteriorRegistry {
       <String, BuildingInteriorDef>{};
 
   static const ui.Offset _sharedOrigin = ui.Offset(1400, 140);
-  static const ui.Size _farmhouseSize = ui.Size(260, 210);
+  static const ui.Size _farmhouseSize = ui.Size(290, 224);
   static const ui.Size _storeSize = ui.Size(270, 210);
 
   /// Formats the display title for [def], personalizing the player's farmhouse.
@@ -182,22 +196,25 @@ class BuildingInteriorRegistry {
         exteriorReturnPosition: vector_math.Vector2(255, 268),
         roomOrigin: _sharedOrigin,
         roomSize: _farmhouseSize,
-        spawnPosition: vector_math.Vector2(ox + 130, oy + 172),
+        spawnPosition: vector_math.Vector2(ox + 145, oy + 186),
         floorColor: const ui.Color(0xFFC89B6C),
         rugColor: const ui.Color(0xFF9E4B3B),
         wallColor: const ui.Color(0xFFF3E6D3),
         furnitureSolids: const <ui.Rect>[
-          ui.Rect.fromLTWH(ox + 22, oy + 46, 46, 58),
+          ui.Rect.fromLTWH(ox + 22, oy + 46, 46, 56),
           ui.Rect.fromLTWH(ox + 86, oy + 42, 34, 24),
-          ui.Rect.fromLTWH(ox + 150, oy + 42, 26, 30),
-          ui.Rect.fromLTWH(ox + 188, oy + 44, 52, 32),
-          ui.Rect.fromLTWH(ox + 104, oy + 102, 52, 28),
-          ui.Rect.fromLTWH(ox + 206, oy + 104, 34, 24),
+          ui.Rect.fromLTWH(ox + 142, oy + 42, 26, 30),
+          ui.Rect.fromLTWH(ox + 172, oy + 44, 44, 28),
+          ui.Rect.fromLTWH(ox + 220, oy + 44, 48, 30),
+          ui.Rect.fromLTWH(ox + 20, oy + 146, 26, 20),
+          ui.Rect.fromLTWH(ox + 52, oy + 142, 32, 26),
+          ui.Rect.fromLTWH(ox + 122, oy + 104, 52, 28),
+          ui.Rect.fromLTWH(ox + 234, oy + 106, 34, 24),
         ],
         furnitureItems: const <InteriorFurnitureItem>[
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.bed,
-            bounds: ui.Rect.fromLTWH(ox + 22, oy + 46, 46, 58),
+            bounds: ui.Rect.fromLTWH(ox + 22, oy + 46, 46, 56),
             accentColor: ui.Color(0xFF9E4B3B),
           ),
           InteriorFurnitureItem(
@@ -210,37 +227,49 @@ class BuildingInteriorRegistry {
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.fridge,
-            bounds: ui.Rect.fromLTWH(ox + 150, oy + 42, 26, 30),
+            bounds: ui.Rect.fromLTWH(ox + 142, oy + 42, 26, 30),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.kitchenCounter,
+            bounds: ui.Rect.fromLTWH(ox + 172, oy + 44, 44, 28),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.stove,
-            bounds: ui.Rect.fromLTWH(ox + 188, oy + 44, 52, 32),
+            bounds: ui.Rect.fromLTWH(ox + 220, oy + 44, 48, 30),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.sink,
+            bounds: ui.Rect.fromLTWH(ox + 20, oy + 146, 26, 20),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.shower,
+            bounds: ui.Rect.fromLTWH(ox + 52, oy + 142, 32, 26),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.table,
-            bounds: ui.Rect.fromLTWH(ox + 104, oy + 102, 52, 28),
+            bounds: ui.Rect.fromLTWH(ox + 122, oy + 104, 52, 28),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.chair,
-            bounds: ui.Rect.fromLTWH(ox + 88, oy + 108, 13, 16),
+            bounds: ui.Rect.fromLTWH(ox + 106, oy + 110, 13, 16),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.chair,
-            bounds: ui.Rect.fromLTWH(ox + 159, oy + 108, 13, 16),
+            bounds: ui.Rect.fromLTWH(ox + 177, oy + 110, 13, 16),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.storageChest,
-            bounds: ui.Rect.fromLTWH(ox + 206, oy + 104, 34, 24),
+            bounds: ui.Rect.fromLTWH(ox + 234, oy + 106, 34, 24),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.lamp,
-            bounds: ui.Rect.fromLTWH(ox + 22, oy + 154, 14, 18),
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 248, oy + 154, 16, 20),
           ),
         ],
         stations: const <InteriorStation>[
           InteriorStation(
             id: 'farmhouse_bed',
-            label: 'Rest in Bed',
+            label: 'Sleep in Bed',
             type: InteriorStationType.bed,
             hitbox: ui.Rect.fromLTWH(ox + 16, oy + 42, 60, 70),
           ),
@@ -251,22 +280,46 @@ class BuildingInteriorRegistry {
             hitbox: ui.Rect.fromLTWH(ox + 82, oy + 40, 44, 42),
           ),
           InteriorStation(
-            id: 'farmhouse_stove',
-            label: 'Use Kitchen Stove',
+            id: 'farmhouse_fridge',
+            label: 'Open Refrigerator',
+            type: InteriorStationType.fridge,
+            hitbox: ui.Rect.fromLTWH(ox + 136, oy + 40, 36, 44),
+          ),
+          InteriorStation(
+            id: 'farmhouse_counter',
+            label: 'Cook at Kitchen Counter',
             type: InteriorStationType.stove,
-            hitbox: ui.Rect.fromLTWH(ox + 180, oy + 42, 64, 48),
+            hitbox: ui.Rect.fromLTWH(ox + 172, oy + 40, 46, 46),
+          ),
+          InteriorStation(
+            id: 'farmhouse_stove',
+            label: 'Cook at Kitchen Stove',
+            type: InteriorStationType.stove,
+            hitbox: ui.Rect.fromLTWH(ox + 218, oy + 40, 54, 48),
+          ),
+          InteriorStation(
+            id: 'farmhouse_sink',
+            label: 'Wash Hands & Face',
+            type: InteriorStationType.sink,
+            hitbox: ui.Rect.fromLTWH(ox + 14, oy + 136, 34, 40),
+          ),
+          InteriorStation(
+            id: 'farmhouse_shower',
+            label: 'Take Warm Shower',
+            type: InteriorStationType.shower,
+            hitbox: ui.Rect.fromLTWH(ox + 48, oy + 134, 42, 42),
           ),
           InteriorStation(
             id: 'farmhouse_storage',
             label: 'Open Farm Storage Chest',
             type: InteriorStationType.storage,
-            hitbox: ui.Rect.fromLTWH(ox + 196, oy + 96, 48, 42),
+            hitbox: ui.Rect.fromLTWH(ox + 226, oy + 98, 48, 44),
           ),
           InteriorStation(
             id: 'farmhouse_exit',
             label: 'Exit Outside',
             type: InteriorStationType.exitDoor,
-            hitbox: ui.Rect.fromLTWH(ox + 106, oy + 182, 48, 28),
+            hitbox: ui.Rect.fromLTWH(ox + 121, oy + 194, 48, 28),
           ),
         ],
       ),
@@ -311,6 +364,10 @@ class BuildingInteriorRegistry {
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.lamp,
             bounds: ui.Rect.fromLTWH(ox + 228, oy + 150, 14, 18),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 204, oy + 150, 16, 20),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -361,10 +418,11 @@ class BuildingInteriorRegistry {
           ui.Rect.fromLTWH(ox + 18, oy + 52, 40, 86),
           ui.Rect.fromLTWH(ox + 232, oy + 52, 40, 86),
           ui.Rect.fromLTWH(ox + 22, oy + 150, 32, 22),
+          ui.Rect.fromLTWH(ox + 240, oy + 152, 28, 24),
         ],
         furnitureItems: const <InteriorFurnitureItem>[
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.counter,
+            kind: InteriorFurnitureKind.checkoutBelt,
             bounds: ui.Rect.fromLTWH(ox + 78, oy + 52, 134, 28),
           ),
           InteriorFurnitureItem(
@@ -380,8 +438,12 @@ class BuildingInteriorRegistry {
             bounds: ui.Rect.fromLTWH(ox + 22, oy + 150, 32, 22),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.fridge,
+            kind: InteriorFurnitureKind.glassDisplay,
             bounds: ui.Rect.fromLTWH(ox + 240, oy + 152, 28, 24),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 218, oy + 154, 16, 20),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -441,6 +503,7 @@ class BuildingInteriorRegistry {
         wallColor: const ui.Color(0xFFFFF1DC),
         furnitureSolids: const <ui.Rect>[
           ui.Rect.fromLTWH(ox + 68, oy + 52, 134, 28),
+          ui.Rect.fromLTWH(ox + 22, oy + 44, 36, 32),
           ui.Rect.fromLTWH(ox + 26, oy + 104, 48, 34),
           ui.Rect.fromLTWH(ox + 196, oy + 104, 48, 34),
           ui.Rect.fromLTWH(ox + 216, oy + 44, 30, 32),
@@ -459,6 +522,10 @@ class BuildingInteriorRegistry {
             bounds: ui.Rect.fromLTWH(ox + 216, oy + 44, 30, 32),
           ),
           InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.menuBoard,
+            bounds: ui.Rect.fromLTWH(ox + 114, oy + 8, 42, 22),
+          ),
+          InteriorFurnitureItem(
             kind: InteriorFurnitureKind.table,
             bounds: ui.Rect.fromLTWH(ox + 26, oy + 104, 48, 34),
           ),
@@ -472,11 +539,23 @@ class BuildingInteriorRegistry {
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.chair,
+            bounds: ui.Rect.fromLTWH(ox + 76, oy + 114, 10, 14),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.chair,
+            bounds: ui.Rect.fromLTWH(ox + 184, oy + 114, 10, 14),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.chair,
             bounds: ui.Rect.fromLTWH(ox + 246, oy + 114, 10, 14),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.lamp,
             bounds: ui.Rect.fromLTWH(ox + 24, oy + 156, 14, 16),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 232, oy + 154, 16, 20),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -491,6 +570,18 @@ class BuildingInteriorRegistry {
             greeting:
                 'Hot plates and freshly baked loaves ready whenever you are!',
           ),
+          InteriorAttendant(
+            id: 'attendant_dina',
+            name: 'Server Dina',
+            roleTitle: 'Bistro Server',
+            position: vector_math.Vector2(ox + 174, oy + 126),
+            shirtColor: const ui.Color(0xFF9E4B3B),
+            hairColor: const ui.Color(0xFF4A2C1D),
+            skinColor: const ui.Color(0xFFF3C6A5),
+            greeting:
+                'Have a seat anytime! Our Cozy Bistro menu is served fresh.',
+            isFemale: true,
+          ),
         ],
         stations: const <InteriorStation>[
           InteriorStation(
@@ -498,6 +589,12 @@ class BuildingInteriorRegistry {
             label: 'Order from Chef Omar',
             type: InteriorStationType.restaurantCounter,
             hitbox: ui.Rect.fromLTWH(ox + 64, oy + 48, 142, 54),
+          ),
+          InteriorStation(
+            id: 'restaurant_dining',
+            label: 'View Menu (Server Dina)',
+            type: InteriorStationType.restaurantCounter,
+            hitbox: ui.Rect.fromLTWH(ox + 162, oy + 100, 62, 48),
           ),
           InteriorStation(
             id: 'restaurant_exit',
@@ -526,6 +623,7 @@ class BuildingInteriorRegistry {
           ui.Rect.fromLTWH(ox + 70, oy + 52, 120, 28),
           ui.Rect.fromLTWH(ox + 22, oy + 56, 32, 60),
           ui.Rect.fromLTWH(ox + 206, oy + 56, 32, 60),
+          ui.Rect.fromLTWH(ox + 24, oy + 146, 36, 18),
         ],
         furnitureItems: const <InteriorFurnitureItem>[
           InteriorFurnitureItem(
@@ -537,16 +635,20 @@ class BuildingInteriorRegistry {
             bounds: ui.Rect.fromLTWH(ox + 22, oy + 56, 32, 60),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.shelf,
+            kind: InteriorFurnitureKind.filingCabinet,
             bounds: ui.Rect.fromLTWH(ox + 206, oy + 56, 32, 60),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.chair,
-            bounds: ui.Rect.fromLTWH(ox + 32, oy + 148, 22, 18),
+            kind: InteriorFurnitureKind.bench,
+            bounds: ui.Rect.fromLTWH(ox + 24, oy + 146, 36, 18),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.lamp,
             bounds: ui.Rect.fromLTWH(ox + 216, oy + 148, 14, 18),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 194, oy + 148, 16, 20),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -568,6 +670,12 @@ class BuildingInteriorRegistry {
             label: 'Hire Workers (Ms. Hina)',
             type: InteriorStationType.hiringDesk,
             hitbox: ui.Rect.fromLTWH(ox + 64, oy + 48, 132, 54),
+          ),
+          InteriorStation(
+            id: 'hiring_board',
+            label: 'Inspect Job Board',
+            type: InteriorStationType.hiringDesk,
+            hitbox: ui.Rect.fromLTWH(ox + 16, oy + 52, 46, 68),
           ),
           InteriorStation(
             id: 'hiring_exit',
@@ -596,6 +704,7 @@ class BuildingInteriorRegistry {
           ui.Rect.fromLTWH(ox + 66, oy + 52, 128, 30),
           ui.Rect.fromLTWH(ox + 20, oy + 52, 32, 32),
           ui.Rect.fromLTWH(ox + 208, oy + 52, 32, 48),
+          ui.Rect.fromLTWH(ox + 22, oy + 146, 40, 18),
         ],
         furnitureItems: const <InteriorFurnitureItem>[
           InteriorFurnitureItem(
@@ -607,16 +716,20 @@ class BuildingInteriorRegistry {
             bounds: ui.Rect.fromLTWH(ox + 20, oy + 52, 32, 32),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.shelf,
+            kind: InteriorFurnitureKind.filingCabinet,
             bounds: ui.Rect.fromLTWH(ox + 208, oy + 52, 32, 48),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.chair,
-            bounds: ui.Rect.fromLTWH(ox + 28, oy + 148, 22, 18),
+            kind: InteriorFurnitureKind.bench,
+            bounds: ui.Rect.fromLTWH(ox + 22, oy + 146, 40, 18),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 220, oy + 148, 16, 20),
           ),
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.lamp,
-            bounds: ui.Rect.fromLTWH(ox + 218, oy + 148, 14, 18),
+            bounds: ui.Rect.fromLTWH(ox + 202, oy + 150, 14, 18),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -662,18 +775,24 @@ class BuildingInteriorRegistry {
         rugColor: const ui.Color(0xFF4FA2B8),
         wallColor: const ui.Color(0xFFFFFFFF),
         furnitureSolids: const <ui.Rect>[
-          ui.Rect.fromLTWH(ox + 26, oy + 50, 44, 58),
+          ui.Rect.fromLTWH(ox + 22, oy + 50, 44, 58),
           ui.Rect.fromLTWH(ox + 168, oy + 52, 68, 28),
           ui.Rect.fromLTWH(ox + 104, oy + 52, 34, 48),
+          ui.Rect.fromLTWH(ox + 88, oy + 48, 8, 66),
+          ui.Rect.fromLTWH(ox + 196, oy + 146, 40, 18),
         ],
         furnitureItems: const <InteriorFurnitureItem>[
           InteriorFurnitureItem(
             kind: InteriorFurnitureKind.bed,
-            bounds: ui.Rect.fromLTWH(ox + 26, oy + 50, 44, 58),
+            bounds: ui.Rect.fromLTWH(ox + 22, oy + 50, 44, 58),
             accentColor: ui.Color(0xFF4FA2B8),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.shelf,
+            kind: InteriorFurnitureKind.partition,
+            bounds: ui.Rect.fromLTWH(ox + 88, oy + 48, 8, 66),
+          ),
+          InteriorFurnitureItem(
+            kind: InteriorFurnitureKind.medicalCabinet,
             bounds: ui.Rect.fromLTWH(ox + 104, oy + 52, 34, 48),
           ),
           InteriorFurnitureItem(
@@ -681,12 +800,12 @@ class BuildingInteriorRegistry {
             bounds: ui.Rect.fromLTWH(ox + 168, oy + 52, 68, 28),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.chair,
-            bounds: ui.Rect.fromLTWH(ox + 206, oy + 146, 22, 18),
+            kind: InteriorFurnitureKind.bench,
+            bounds: ui.Rect.fromLTWH(ox + 196, oy + 146, 40, 18),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.lamp,
-            bounds: ui.Rect.fromLTWH(ox + 24, oy + 150, 14, 18),
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 22, oy + 150, 16, 20),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -694,27 +813,37 @@ class BuildingInteriorRegistry {
             id: 'attendant_sana',
             name: 'Dr. Sana',
             roleTitle: 'Town Doctor',
-            position: vector_math.Vector2(ox + 202, oy + 42),
+            position: vector_math.Vector2(ox + 72, oy + 44),
             shirtColor: const ui.Color(0xFFFFFFFF),
             hairColor: const ui.Color(0xFF261A14),
             skinColor: const ui.Color(0xFFE9BF9B),
             greeting: 'Take a breather whenever farm work leaves you tired!',
             isFemale: true,
           ),
+          InteriorAttendant(
+            id: 'attendant_nadia',
+            name: 'Nurse Nadia',
+            roleTitle: 'Clinic Receptionist',
+            position: vector_math.Vector2(ox + 202, oy + 42),
+            shirtColor: const ui.Color(0xFF4FA2B8),
+            hairColor: const ui.Color(0xFF3A2419),
+            skinColor: const ui.Color(0xFFF2C6A3),
+            greeting: 'Check in anytime for a rest or tonic checkup.',
+            isFemale: true,
+          ),
         ],
         stations: const <InteriorStation>[
           InteriorStation(
             id: 'clinic_care',
-            label: 'Clinic Care & Rest',
+            label: 'Examination Bed Rest',
             type: InteriorStationType.hospitalBed,
-            hitbox: ui.Rect.fromLTWH(ox + 22, oy + 48, 70, 70),
+            hitbox: ui.Rect.fromLTWH(ox + 18, oy + 48, 68, 74),
           ),
           InteriorStation(
             id: 'clinic_doctor',
-            label: 'Consult Dr. Sana',
-            type: InteriorStationType.attendant,
+            label: 'Clinic Reception & Care',
+            type: InteriorStationType.hospitalBed,
             hitbox: ui.Rect.fromLTWH(ox + 164, oy + 48, 76, 54),
-            message: 'hospitalBed',
           ),
           InteriorStation(
             id: 'clinic_exit',
@@ -742,7 +871,8 @@ class BuildingInteriorRegistry {
         furnitureSolids: const <ui.Rect>[
           ui.Rect.fromLTWH(ox + 70, oy + 52, 120, 28),
           ui.Rect.fromLTWH(ox + 20, oy + 56, 32, 52),
-          ui.Rect.fromLTWH(ox + 208, oy + 56, 30, 32),
+          ui.Rect.fromLTWH(ox + 208, oy + 56, 30, 38),
+          ui.Rect.fromLTWH(ox + 196, oy + 146, 40, 18),
         ],
         furnitureItems: const <InteriorFurnitureItem>[
           InteriorFurnitureItem(
@@ -754,16 +884,16 @@ class BuildingInteriorRegistry {
             bounds: ui.Rect.fromLTWH(ox + 20, oy + 56, 32, 52),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.safe,
-            bounds: ui.Rect.fromLTWH(ox + 208, oy + 56, 30, 32),
+            kind: InteriorFurnitureKind.filingCabinet,
+            bounds: ui.Rect.fromLTWH(ox + 208, oy + 56, 30, 38),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.chair,
-            bounds: ui.Rect.fromLTWH(ox + 204, oy + 146, 22, 18),
+            kind: InteriorFurnitureKind.bench,
+            bounds: ui.Rect.fromLTWH(ox + 196, oy + 146, 40, 18),
           ),
           InteriorFurnitureItem(
-            kind: InteriorFurnitureKind.lamp,
-            bounds: ui.Rect.fromLTWH(ox + 24, oy + 150, 14, 18),
+            kind: InteriorFurnitureKind.plant,
+            bounds: ui.Rect.fromLTWH(ox + 24, oy + 150, 16, 20),
           ),
         ],
         attendants: <InteriorAttendant>[
@@ -781,16 +911,15 @@ class BuildingInteriorRegistry {
         stations: const <InteriorStation>[
           InteriorStation(
             id: 'police_desk',
-            label: 'Town Safety (Officer Bilal)',
+            label: 'Community Help (Officer Bilal)',
             type: InteriorStationType.policeDesk,
             hitbox: ui.Rect.fromLTWH(ox + 64, oy + 48, 132, 54),
           ),
           InteriorStation(
             id: 'police_board',
-            label: 'Read Community Notice Board',
-            type: InteriorStationType.inspectProp,
+            label: 'Community Notice & Lost Tools',
+            type: InteriorStationType.policeDesk,
             hitbox: ui.Rect.fromLTWH(ox + 16, oy + 52, 44, 62),
-            message: 'Notice: Keep gates latched and children safe inside play parks!',
           ),
           InteriorStation(
             id: 'police_exit',
@@ -863,19 +992,84 @@ class InteriorSceneComponent extends PositionComponent {
       _paint,
     );
 
-    _paint.color = const ui.Color(0x1C3E2723);
-    for (double y = 46; y < h - 8; y += 14) {
-      canvas.drawLine(
-        ui.Offset(8, y),
-        ui.Offset(w - 8, y),
-        _paint..strokeWidth = 1.0,
-      );
+    final isTiled =
+        def.buildingId == 'supermarket' ||
+        def.buildingId == 'town_bank' ||
+        def.buildingId == 'town_hospital' ||
+        def.buildingId == 'police_station';
+    _paint.color = isTiled
+        ? const ui.Color(0x16000000)
+        : const ui.Color(0x1C3E2723);
+    if (isTiled) {
+      for (double x = 16; x < w - 8; x += 22) {
+        canvas.drawLine(
+          ui.Offset(x, 42),
+          ui.Offset(x, h - 8),
+          _paint..strokeWidth = 0.8,
+        );
+      }
+      for (double y = 46; y < h - 8; y += 20) {
+        canvas.drawLine(
+          ui.Offset(8, y),
+          ui.Offset(w - 8, y),
+          _paint..strokeWidth = 0.8,
+        );
+      }
+    } else {
+      for (double y = 46; y < h - 8; y += 14) {
+        canvas.drawLine(
+          ui.Offset(8, y),
+          ui.Offset(w - 8, y),
+          _paint..strokeWidth = 1.0,
+        );
+      }
     }
 
     _paint.color = def.wallColor;
     canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, 40), _paint);
-    _paint.color = const ui.Color(0xFF7D5A44);
+    _paint.color = switch (def.buildingId) {
+      'town_hospital' => const ui.Color(0xFF4FA2B8),
+      'police_station' => const ui.Color(0xFF3E5F8A),
+      'town_bank' => const ui.Color(0xFFB38632),
+      'restaurant' => const ui.Color(0xFF9E4B3B),
+      'supermarket' => const ui.Color(0xFF3A7D5C),
+      _ => const ui.Color(0xFF7D5A44),
+    };
     canvas.drawRect(ui.Rect.fromLTWH(0, 34, w, 7), _paint);
+
+    if (def.buildingId == 'town_hospital') {
+      _paint.color = const ui.Color(0xFFE53935);
+      canvas.drawRect(ui.Rect.fromLTWH(w * 0.5 - 2, 9, 4, 14), _paint);
+      canvas.drawRect(ui.Rect.fromLTWH(w * 0.5 - 7, 14, 14, 4), _paint);
+    } else if (def.buildingId == 'town_bank') {
+      _paint.color = const ui.Color(0xFFFFD54F);
+      canvas.drawCircle(ui.Offset(w * 0.5, 16), 8, _paint);
+      canvas.drawCircle(ui.Offset(w * 0.5, 16), 8, _outlinePaint);
+    } else if (def.buildingId == 'police_station') {
+      _paint.color = const ui.Color(0xFFFFD54F);
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromCenter(
+            center: ui.Offset(w * 0.5, 16),
+            width: 12,
+            height: 14,
+          ),
+          const ui.Radius.circular(3),
+        ),
+        _paint,
+      );
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromCenter(
+            center: ui.Offset(w * 0.5, 16),
+            width: 12,
+            height: 14,
+          ),
+          const ui.Radius.circular(3),
+        ),
+        _outlinePaint,
+      );
+    }
 
     for (final wx in <double>[w * 0.36, w * 0.64]) {
       final winRect = ui.Rect.fromCenter(
@@ -1211,6 +1405,224 @@ class InteriorSceneComponent extends PositionComponent {
         canvas.drawRRect(rrect, _paint);
         _paint.color = const ui.Color(0xFFCFD8DC);
         canvas.drawCircle(local.center, 5.5, _paint);
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.bench:
+        _paint.color = const ui.Color(0xFF7A4E2D);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFFB37D4D);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            local.left + 2,
+            local.top + 3,
+            local.width - 4,
+            local.height - 7,
+          ),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.plant:
+        _paint.color = const ui.Color(0xFFB55D3C);
+        canvas.drawRRect(
+          ui.RRect.fromRectAndRadius(
+            ui.Rect.fromLTWH(
+              local.left + 3,
+              local.bottom - 8,
+              local.width - 6,
+              8,
+            ),
+            const ui.Radius.circular(2),
+          ),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFF43A047);
+        canvas.drawCircle(
+          ui.Offset(local.center.dx, local.top + 7),
+          6.2,
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFF66BB6A);
+        canvas.drawCircle(
+          ui.Offset(local.center.dx - 2, local.top + 5),
+          3.6,
+          _paint,
+        );
+        canvas.drawCircle(
+          ui.Offset(local.center.dx, local.top + 7),
+          6.2,
+          _outlinePaint,
+        );
+      case InteriorFurnitureKind.medicalCabinet:
+        _paint.color = const ui.Color(0xFFF3F8FA);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFF4FA2B8);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.left + 3, local.top + 4, local.width - 6, 12),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFFE53935);
+        canvas.drawRect(
+          ui.Rect.fromCenter(
+            center: ui.Offset(local.center.dx, local.bottom - 14),
+            width: 10,
+            height: 3,
+          ),
+          _paint,
+        );
+        canvas.drawRect(
+          ui.Rect.fromCenter(
+            center: ui.Offset(local.center.dx, local.bottom - 14),
+            width: 3,
+            height: 10,
+          ),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.menuBoard:
+        _paint.color = const ui.Color(0xFF5D4037);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFF263238);
+        canvas.drawRect(local.deflate(2.5), _paint);
+        _paint.color = const ui.Color(0xFFFFECB3);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            local.left + 6,
+            local.top + 6,
+            local.width - 12,
+            2.5,
+          ),
+          _paint,
+        );
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            local.left + 6,
+            local.top + 11,
+            local.width - 16,
+            2.5,
+          ),
+          _paint,
+        );
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            local.left + 6,
+            local.top + 16,
+            local.width - 14,
+            2.5,
+          ),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.checkoutBelt:
+        _paint.color = const ui.Color(0xFF3A7D5C);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFF263238);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            local.left + 6,
+            local.top + 6,
+            local.width - 38,
+            local.height - 12,
+          ),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFFECEFF1);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.right - 26, local.top + 5, 18, 12),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.glassDisplay:
+        _paint.color = const ui.Color(0xFFCFEAF5);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFFE53935);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.left + 4, local.top + 5, 6, 6),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFF43A047);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.left + 13, local.top + 5, 6, 6),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFFFFB300);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.left + 8, local.bottom - 10, 12, 5),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.filingCabinet:
+        _paint.color = const ui.Color(0xFF607D8B);
+        canvas.drawRRect(rrect, _paint);
+        for (double y = local.top + 5; y < local.bottom - 6; y += 11) {
+          _paint.color = const ui.Color(0xFF90A4AE);
+          canvas.drawRect(
+            ui.Rect.fromLTWH(local.left + 4, y, local.width - 8, 8),
+            _paint,
+          );
+          _paint.color = const ui.Color(0xFFCFD8DC);
+          canvas.drawRect(
+            ui.Rect.fromCenter(
+              center: ui.Offset(local.center.dx, y + 4),
+              width: 6,
+              height: 2,
+            ),
+            _paint,
+          );
+        }
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.partition:
+        _paint.color = const ui.Color(0xFF4FA2B8);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFFE0F7FA);
+        canvas.drawRect(local.deflate(2), _paint);
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.kitchenCounter:
+        _paint.color = const ui.Color(0xFF8C5D3C);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFFE7DFD1);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.left + 2, local.top + 2, local.width - 4, 8),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFFBA8559);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.left + 8, local.top + 12, 12, 8),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.sink:
+        _paint.color = const ui.Color(0xFFE0EDF2);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFF81D4FA);
+        canvas.drawRRect(
+          ui.RRect.fromRectAndRadius(
+            local.deflate(4),
+            const ui.Radius.circular(2),
+          ),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFF90A4AE);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(local.center.dx - 2, local.top + 1, 4, 5),
+          _paint,
+        );
+        canvas.drawRRect(rrect, _outlinePaint);
+      case InteriorFurnitureKind.shower:
+        _paint.color = const ui.Color(0xFFCDE8F5);
+        canvas.drawRRect(rrect, _paint);
+        _paint.color = const ui.Color(0xFF4FC3F7);
+        canvas.drawRRect(
+          ui.RRect.fromRectAndRadius(
+            local.deflate(4),
+            const ui.Radius.circular(2),
+          ),
+          _paint,
+        );
+        _paint.color = const ui.Color(0xFFB0BEC5);
+        canvas.drawCircle(
+          ui.Offset(local.center.dx, local.top + 6),
+          3.0,
+          _paint,
+        );
         canvas.drawRRect(rrect, _outlinePaint);
     }
   }

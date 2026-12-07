@@ -29,16 +29,20 @@ void main() {
       );
     });
 
-    test('sellableItems returns sellable items in inventory', () {
+    test('sellableItems returns only eligible sellable items and excludes protected items', () {
       inventory.add('turnip', 5);
       inventory.add('carrot', 3);
       inventory.add('tool_hoe', 1);
+      inventory.add('seed_turnip', 4);
+      inventory.add('sapling_apple', 1);
 
       final sellable = selling.sellableItems;
-      expect(sellable.length, 3);
+      expect(sellable.length, 2);
       expect(sellable.any((i) => i.itemId == 'turnip'), isTrue);
       expect(sellable.any((i) => i.itemId == 'carrot'), isTrue);
-      expect(sellable.any((i) => i.itemId == 'tool_hoe'), isTrue);
+      expect(sellable.any((i) => i.itemId == 'tool_hoe'), isFalse);
+      expect(sellable.any((i) => i.itemId == 'seed_turnip'), isFalse);
+      expect(sellable.any((i) => i.itemId == 'sapling_apple'), isFalse);
     });
 
     test('sellableFor returns sellable item details', () {
@@ -52,10 +56,10 @@ void main() {
       expect(sellable?.totalValue, 75);
     });
 
-    test('sellableFor returns null for non-sellable items', () {
-      // seed_turnip is sellable, but let's check an item not in inventory
-      final sellable = selling.sellableFor('nonexistent');
-      expect(sellable, isNull);
+    test('sellableFor returns null for unknown or protected items', () {
+      inventory.add('seed_turnip', 5);
+      expect(selling.sellableFor('seed_turnip'), isNull);
+      expect(selling.sellableFor('nonexistent'), isNull);
     });
 
     test('sell removes items and adds coins', () {
@@ -90,12 +94,12 @@ void main() {
       expect(result.result, SellResult.insufficientQuantity);
     });
 
-    test('rejects sell non-sellable item', () {
-      // special_lucky_coin is sellable but not in inventory
-      inventory.add('seed_turnip', 5); // seeds ARE sellable actually
-      // Let's test with an item that's not sellable at all
-      // All items in registry have isSellable=true except some
-      // Actually all items in our registry have sellValue, so let's test with nonexistent
+    test('rejects sell for protected and unknown items', () {
+      inventory.add('seed_turnip', 5);
+      final protectedResult = selling.sell('seed_turnip', 1);
+      expect(protectedResult.result, SellResult.itemNotSellable);
+      expect(inventory.quantityOf('seed_turnip'), 5);
+
       final result = selling.sell('nonexistent', 1);
       expect(result.result, SellResult.itemNotFound);
     });

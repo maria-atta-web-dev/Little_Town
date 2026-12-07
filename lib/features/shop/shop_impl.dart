@@ -163,7 +163,9 @@ class ShopFeatureImpl implements ShopFeature {
     }
 
     final item = _itemRegistry.itemById(itemId);
-    if (item == null || item.sellValue == null || !item.isSellable) {
+    if (item == null ||
+        !ItemSellingPolicy.canSell(item) ||
+        item.sellValue == null) {
       return (
         result: ShopResult.itemNotFound,
         totalEarnings: 0,
@@ -285,7 +287,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 5,
       sellPrice: 2,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 99,
       iconColor: 0xFF8BC34A,
     ),
@@ -299,7 +301,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 8,
       sellPrice: 3,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 99,
       iconColor: 0xFFE53935,
     ),
@@ -313,7 +315,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 10,
       sellPrice: 4,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 99,
       iconColor: 0xFFC62828,
     ),
@@ -327,7 +329,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 8,
       sellPrice: 3,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 99,
       iconColor: 0xFF795548,
     ),
@@ -341,7 +343,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 15,
       sellPrice: 6,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 99,
       iconColor: 0xFFD32F2F,
     ),
@@ -357,7 +359,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 50,
       sellPrice: 25,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 1,
       iconColor: 0xFF795548,
     ),
@@ -371,7 +373,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 75,
       sellPrice: 37,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 1,
       iconColor: 0xFF29B6F6,
     ),
@@ -385,7 +387,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 150,
       sellPrice: 75,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 1,
       iconColor: 0xFF90A4AE,
     ),
@@ -399,7 +401,7 @@ ShopFeatureImpl createGeneralStore({
       buyPrice: 200,
       sellPrice: 100,
       isBuyable: true,
-      isSellable: true,
+      isSellable: false,
       stackLimit: 1,
       iconColor: 0xFF546E7A,
     ),

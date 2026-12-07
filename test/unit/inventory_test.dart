@@ -134,9 +134,9 @@ void main() {
       expect(registry.buyableItems.isNotEmpty, isTrue);
       expect(registry.sellableItems.isNotEmpty, isTrue);
 
-      // Lucky coin is sellable but not buyable
       final luckyCoin = registry.itemById('special_lucky_coin');
-      expect(luckyCoin?.isSellable, isTrue);
+      expect(luckyCoin?.isProtectedFromSale, isTrue);
+      expect(luckyCoin?.canSell, isFalse);
       expect(luckyCoin?.isBuyable, isFalse);
     });
   });

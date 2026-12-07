@@ -36,6 +36,29 @@ class InventoryFeatureImpl implements InventoryFeature {
       .where((s) => s.itemId == itemId)
       .fold(0, (sum, s) => sum + s.quantity);
 
+  /// Returns whether all [quantity] units of [itemId] fit into inventory
+  /// without exceeding stack limits or available slot count.
+  bool canFitAll(String itemId, int quantity, [Item? item]) {
+    if (quantity <= 0) return false;
+    final definition = item ?? _itemDefinitions[itemId];
+    final maxStack = definition?.stackLimit ?? 99;
+    final current = quantityOf(itemId);
+    if (current == 0 && quantity > maxStack) {
+      return false;
+    }
+    var remaining = quantity;
+    for (final slot in _slots) {
+      if (slot.itemId != itemId) continue;
+      final space = maxStack - slot.quantity;
+      if (space > 0) {
+        remaining -= space;
+        if (remaining <= 0) return true;
+      }
+    }
+    final slotsNeeded = (remaining + maxStack - 1) ~/ maxStack;
+    return slotsNeeded <= freeSlotCount;
+  }
+
   @override
   ({InventoryResult result, int added}) add(
     String itemId,
@@ -295,8 +318,14 @@ class InventoryFeatureImpl implements InventoryFeature {
   void fromJson(Map<String, dynamic> json) {
     _slots.clear();
     json.forEach((key, value) {
-      if (value is num) {
-        _slots.add(InventorySlot(itemId: key, quantity: value.toInt()));
+      if (value is num && value.toInt() > 0) {
+        final maxStack = _itemDefinitions[key]?.stackLimit ?? 99;
+        var remaining = value.toInt();
+        while (remaining > 0 && !isFull) {
+          final chunk = remaining.clamp(0, maxStack);
+          _slots.add(InventorySlot(itemId: key, quantity: chunk));
+          remaining -= chunk;
+        }
       }
     });
   }

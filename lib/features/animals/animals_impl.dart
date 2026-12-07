@@ -303,10 +303,12 @@ class AnimalsFeatureImpl implements AnimalsFeature {
           productionState = AnimalProductionState.needsFeeding;
           newSecondsProduced = 0;
         }
-      } else if (careState == AnimalCareState.hungry) {
+      } else if (careState == AnimalCareState.happy &&
+          newSecondsFed >= data.hungerIntervalSeconds ~/ 2) {
         careState = AnimalCareState.content;
       }
 
+      var lastFedAt = state.lastFedAt;
       if (state.enclosureId != null &&
           (careState == AnimalCareState.hungry ||
               productionState == AnimalProductionState.needsFeeding)) {
@@ -314,8 +316,10 @@ class AnimalsFeatureImpl implements AnimalsFeature {
         if (station != null && station.hasFood) {
           station.foodCharges--;
           newSecondsFed = 0;
+          lastFedAt = DateTime.now();
           careState = AnimalCareState.happy;
-          if (data.produces) {
+          if (data.produces &&
+              productionState != AnimalProductionState.productReady) {
             productionState = AnimalProductionState.readyToProduce;
           }
           _components[entry.key]?.sendToEat();
@@ -337,6 +341,7 @@ class AnimalsFeatureImpl implements AnimalsFeature {
         productionState: productionState,
         secondsSinceFed: newSecondsFed,
         secondsSinceProduced: newSecondsProduced,
+        lastFedAt: lastFedAt,
       );
       _states[entry.key] = updated;
       _components[entry.key]?.state = updated;
@@ -416,8 +421,25 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       'tomato',
       'animal_feed',
     ],
-    AnimalType.dog: ['food_bread', 'fresh_fish_meal', 'meal_cheese_toast'],
-    AnimalType.cat: ['food_bread', 'fresh_fish_meal', 'meal_cheese_toast'],
+    AnimalType.dog: [
+      'food_bread',
+      'fresh_fish_meal',
+      'meal_cheese_toast',
+      'meal_fish_platter',
+    ],
+    AnimalType.cat: [
+      'food_bread',
+      'fresh_fish_meal',
+      'meal_cheese_toast',
+      'meal_fish_platter',
+      'fish_minnow',
+      'fish_carp',
+      'fish_sunfish',
+      'fish_trout',
+      'fish_bass',
+      'fish_catfish',
+      'animal_product_milk',
+    ],
   };
 
   /// Returns the compatible feed item IDs for [type].
@@ -623,7 +645,7 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       'animal_product_duck_egg' => 'Duck Egg',
       'animal_product_milk' => 'Fresh Milk',
       'animal_product_goat_milk' => 'Goat Milk',
-      'animal_product_wool' => 'Soft Wool',
+      'animal_product_wool' => 'Raw Wool',
       'animal_product_rabbit_wool' => 'Angora Wool',
       _ => itemId,
     };
@@ -644,6 +666,30 @@ class AnimalsFeatureImpl implements AnimalsFeature {
       comp.setFollowTarget(playerPosition);
       comp.triggerHappyReaction();
       _states[id] = state.copyWith(isFollowingPlayer: true);
+    }
+  }
+
+  /// Exports non-zero feeding trough charges per enclosure for save persistence.
+  Map<String, int> feedingStationChargesToJson() {
+    final result = <String, int>{};
+    for (final entry in _feedingStations.entries) {
+      if (entry.value.foodCharges > 0) {
+        result[entry.key] = entry.value.foodCharges;
+      }
+    }
+    return result;
+  }
+
+  /// Restores persisted feeding trough charges onto active enclosure stations.
+  void feedingStationChargesFromJson(Map<String, int> charges) {
+    for (final station in _feedingStations.values) {
+      station.foodCharges = 0;
+    }
+    for (final entry in charges.entries) {
+      final station = _feedingStations[entry.key];
+      if (station != null && entry.value > 0) {
+        station.foodCharges = entry.value.clamp(0, 6);
+      }
     }
   }
 

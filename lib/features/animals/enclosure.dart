@@ -436,7 +436,23 @@ class PlacedFeedComponent extends PositionComponent {
        );
 
   final String feedItemId;
-  double _lifeRemaining = 10.0;
+  double _lifeRemaining = 12.0;
+  bool _beingEaten = false;
+  double _eatDuration = 3.2;
+  double _eatElapsed = 0.0;
+
+  bool get isBeingEaten => _beingEaten;
+  bool get isConsumed => _beingEaten && _eatElapsed >= _eatDuration;
+
+  /// Marks this food pile as actively being eaten over [duration] seconds.
+  void beginBeingEaten({double duration = 3.2}) {
+    _beingEaten = true;
+    _eatDuration = duration > 0 ? duration : 0.1;
+    _eatElapsed = 0.0;
+    if (_lifeRemaining < _eatDuration + 0.5) {
+      _lifeRemaining = _eatDuration + 0.5;
+    }
+  }
 
   static final ui.Paint _shadowPaint = ui.Paint()
     ..color = const ui.Color(0x28000000);
@@ -451,6 +467,13 @@ class PlacedFeedComponent extends PositionComponent {
   @override
   void update(double dt) {
     super.update(dt);
+    if (_beingEaten) {
+      _eatElapsed += dt;
+      if (_eatElapsed >= _eatDuration) {
+        removeFromParent();
+      }
+      return;
+    }
     _lifeRemaining -= dt;
     if (_lifeRemaining <= 0) {
       removeFromParent();
@@ -461,6 +484,13 @@ class PlacedFeedComponent extends PositionComponent {
   void render(ui.Canvas canvas) {
     final w = size.x;
     final h = size.y;
+    final scale = _beingEaten
+        ? (1.0 - (_eatElapsed / _eatDuration).clamp(0.0, 1.0) * 0.65)
+        : 1.0;
+    canvas.save();
+    canvas.translate(w * 0.5, h * 0.5);
+    canvas.scale(scale, scale);
+    canvas.translate(-w * 0.5, -h * 0.5);
     canvas.drawOval(ui.Rect.fromLTWH(0.5, 2, w - 1, h - 2), _shadowPaint);
     final isVeggie =
         feedItemId == 'feed_rabbit' ||
@@ -482,6 +512,7 @@ class PlacedFeedComponent extends PositionComponent {
     canvas.drawRRect(pile, _outlinePaint);
     canvas.drawCircle(ui.Offset(w * 0.36, h * 0.44), 1.1, _speckPaint);
     canvas.drawCircle(ui.Offset(w * 0.64, h * 0.52), 1.1, _speckPaint);
+    canvas.restore();
   }
 }
 

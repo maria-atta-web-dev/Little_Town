@@ -170,7 +170,9 @@ class _ShopScreenState extends State<ShopScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (listing.sellPrice > 0)
+                if (listing.isSellable &&
+                    listing.sellPrice > 0 &&
+                    (item == null || item.canSell))
                   Text(
                     'Sell: ${listing.sellPrice}',
                     style: const TextStyle(
@@ -279,7 +281,11 @@ class _ShopScreenState extends State<ShopScreen> {
     final quantityOwned = widget.inventory.quantityOf(listing.itemId);
     final totalCost = listing.buyPrice * _buyQuantity;
     final canAfford = widget.economy.canAfford(totalCost);
-    final canSell = listing.isSellable && quantityOwned > 0;
+    final item = widget.itemRegistry.itemById(listing.itemId);
+    final canSell =
+        listing.isSellable &&
+        (item == null || item.canSell) &&
+        quantityOwned > 0;
 
     return Container(
       padding: const EdgeInsets.all(14),

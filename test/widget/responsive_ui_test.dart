@@ -14,11 +14,14 @@ import 'package:my_little_town/features/player/player_model.dart';
 import 'package:my_little_town/features/storage/storage.dart';
 import 'package:my_little_town/features/workers/workers.dart';
 import 'package:my_little_town/game/world/game_world.dart' show InteractionKind;
+import 'package:my_little_town/presentation/screens/bank_screen/bank_screen.dart';
 import 'package:my_little_town/presentation/screens/character_customization_screen.dart';
 import 'package:my_little_town/presentation/screens/cooking_screen/cooking_screen.dart';
 import 'package:my_little_town/presentation/screens/crafting_screen/crafting_screen.dart';
 import 'package:my_little_town/presentation/screens/hiring_screen/hiring_screen.dart';
+import 'package:my_little_town/presentation/screens/hospital_screen/hospital_screen.dart';
 import 'package:my_little_town/presentation/screens/market_screen/market_screen.dart';
+import 'package:my_little_town/presentation/screens/police_station_screen/police_station_screen.dart';
 import 'package:my_little_town/presentation/screens/restaurant_screen/restaurant_screen.dart';
 import 'package:my_little_town/presentation/screens/storage_screen/storage_screen.dart';
 import 'package:my_little_town/presentation/screens/supermarket_screen/supermarket_screen.dart';
@@ -35,6 +38,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          key: const ValueKey<String>('hud_exit_test'),
           theme: AppTheme.light,
           home: Scaffold(
             body: GameHUD(
@@ -292,6 +296,490 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Noor');
       await tester.pumpAndSettle();
       expect(feature.appearance.name, 'Noor');
+    },
+  );
+
+  testWidgets(
+    'GameHUD contextual animal controls render and fire actions cleanly at 360x820',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      var fed = false;
+      var petted = false;
+      var collected = false;
+      String? selectedFeed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('hud_exit_test'),
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: GameHUD(
+              coins: 100,
+              day: 1,
+              timeOfDay: '08:15',
+              energy: 95,
+              onDirectionChanged: (_) {},
+              onInteract: () {},
+              onInventory: () {},
+              onSettings: () {},
+              onPause: () {},
+              onQuests: () {},
+              onCrafting: () {},
+              onCooking: () {},
+              onSelectHoe: () {},
+              onSelectWateringCan: () {},
+              onSelectHarvest: () {},
+              onSelectSeed: (_) {},
+              selectedTool: SelectedTool(type: ToolType.hoe),
+              seedQuantities: const {},
+              feedbackMessage: 'Hen is ready!',
+              interactionLabel: 'Collect from Hen',
+              interactionKind: InteractionKind.animal,
+              animalCanCollect: true,
+              animalFeedOptions: const [
+                (itemId: 'feed_poultry', label: 'Poultry Feed', quantity: 3),
+                (itemId: 'seed_turnip', label: 'Turnip Seeds', quantity: 5),
+              ],
+              selectedAnimalFeedId: 'feed_poultry',
+              onSelectAnimalFeed: (id) => selectedFeed = id,
+              onQuickFeedAnimal: () => fed = true,
+              onQuickPetAnimal: () => petted = true,
+              onQuickCollectAnimal: () => collected = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Poultry Feed (3)'), findsOneWidget);
+      expect(find.text('Turnip Seeds (5)'), findsOneWidget);
+      expect(find.text('Place Food'), findsOneWidget);
+      expect(find.text('Pet'), findsOneWidget);
+      expect(find.text('Collect'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Turnip Seeds (5)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Turnip Seeds (5)'));
+      await tester.tap(find.text('Place Food'));
+      await tester.tap(find.text('Pet'));
+      await tester.tap(find.text('Collect'));
+      await tester.pumpAndSettle();
+
+      expect(selectedFeed, 'seed_turnip');
+      expect(fed, isTrue);
+      expect(petted, isTrue);
+      expect(collected, isTrue);
+    },
+  );
+
+  testWidgets(
+    'MarketScreen hides protected seeds/tools, shows product details, and shows empty-state prompt',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final reg = createDefaultItemRegistry();
+      final inv = InventoryFeatureImpl();
+      for (final item in reg.allItems) {
+        inv.registerItem(item);
+      }
+      final econ = EconomyFeatureImpl(initialCoins: 100);
+      econ.initialize();
+      final selling = SellingFeatureImpl(
+        economy: econ,
+        inventory: inv,
+        itemRegistry: reg,
+      );
+
+      inv.add('seed_turnip', 5);
+      inv.add('tool_hoe', 1);
+      inv.add('animal_product_egg', 2);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: MarketScreen(
+            economy: econ,
+            selling: selling,
+            onSold: (_, _, _) {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Turnip Seeds'), findsNothing);
+      expect(find.text('Hoe'), findsNothing);
+      expect(find.text('Fresh Egg'), findsOneWidget);
+      expect(find.text('Available: 2 • 25 c each'), findsOneWidget);
+      expect(find.text('Total: 25 c'), findsOneWidget);
+
+      await tester.tap(find.text('Sell 1 (+25 c)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm Sale'));
+      await tester.pumpAndSettle();
+
+      expect(inv.quantityOf('animal_product_egg'), 1);
+      expect(econ.coins, 125);
+
+      await tester.tap(find.text('Sell 1 (+25 c)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm Sale'));
+      await tester.pumpAndSettle();
+
+      expect(inv.quantityOf('animal_product_egg'), 0);
+      expect(inv.quantityOf('seed_turnip'), 5);
+      expect(
+        find.text(
+          "You don't have any sellable products yet. Harvest crops or collect animal products first!",
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'GameHUD shows contextual orchard Harvest Fruit button only when near a ripe tree',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      var orchardActionTapped = false;
+      String? selectedSapling;
+
+      Widget buildHud({
+        required InteractionKind? interactionKind,
+        required bool orchardIsPlanted,
+        required bool orchardCanWater,
+        required bool orchardCanHarvest,
+      }) {
+        return MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: GameHUD(
+              coins: 120,
+              day: 2,
+              timeOfDay: '09:30',
+              energy: 90,
+              onDirectionChanged: (_) {},
+              onInteract: () {},
+              onInventory: () {},
+              onSettings: () {},
+              onPause: () {},
+              onQuests: () {},
+              onCrafting: () {},
+              onCooking: () {},
+              onSelectHoe: () {},
+              onSelectWateringCan: () {},
+              onSelectHarvest: () {},
+              onSelectSeed: (_) {},
+              selectedTool: SelectedTool(type: ToolType.harvest),
+              seedQuantities: const {},
+              feedbackMessage: 'Cherry Tree ripe!',
+              interactionLabel: orchardCanHarvest
+                  ? 'Harvest Cherries'
+                  : 'Water Cherry Tree',
+              interactionKind: interactionKind,
+              orchardIsPlanted: orchardIsPlanted,
+              orchardCanWater: orchardCanWater,
+              orchardCanHarvest: orchardCanHarvest,
+              orchardSaplingOptions: const [
+                (
+                  itemId: 'sapling_cherry',
+                  label: 'Cherry Sapling',
+                  quantity: 2,
+                ),
+              ],
+              selectedOrchardSaplingId: 'sapling_cherry',
+              onSelectOrchardSapling: (id) => selectedSapling = id,
+              onQuickOrchardAction: () => orchardActionTapped = true,
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(
+        buildHud(
+          interactionKind: InteractionKind.orchardTree,
+          orchardIsPlanted: true,
+          orchardCanWater: false,
+          orchardCanHarvest: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Harvest Fruit'), findsOneWidget);
+
+      await tester.tap(find.text('Harvest Fruit'));
+      await tester.pumpAndSettle();
+      expect(orchardActionTapped, isTrue);
+
+      await tester.pumpWidget(
+        buildHud(
+          interactionKind: InteractionKind.orchardTree,
+          orchardIsPlanted: false,
+          orchardCanWater: false,
+          orchardCanHarvest: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Plant Sapling'), findsOneWidget);
+      expect(find.text('Harvest Fruit'), findsNothing);
+      await tester.ensureVisible(find.text('Cherry Sapling (2)'));
+      await tester.tap(find.text('Cherry Sapling (2)'));
+      expect(selectedSapling, 'sapling_cherry');
+
+      await tester.pumpWidget(
+        buildHud(
+          interactionKind: InteractionKind.npc,
+          orchardIsPlanted: true,
+          orchardCanWater: false,
+          orchardCanHarvest: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Harvest Fruit'), findsNothing);
+      expect(find.text('Plant Sapling'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Bank, Clinic, Police Station, Supermarket Tools, and GameHUD Exit render and function cleanly at 360x820',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2460);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      var exitTapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('hud_exit_test'),
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: GameHUD(
+              coins: 120,
+              day: 2,
+              timeOfDay: '10:00',
+              energy: 80,
+              onDirectionChanged: (_) {},
+              onInteract: () {},
+              onInventory: () {},
+              onSettings: () {},
+              onPause: () {},
+              onQuests: () {},
+              onCrafting: () {},
+              onCooking: () {},
+              onSelectHoe: () {},
+              onSelectWateringCan: () {},
+              onSelectHarvest: () {},
+              onSelectSeed: (_) {},
+              selectedTool: SelectedTool(type: ToolType.hoe),
+              seedQuantities: const {},
+              feedbackMessage: 'Entered Town Bank.',
+              interiorTitle: 'Town Bank',
+              onExitBuilding: () => exitTapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Town Bank'), findsOneWidget);
+      expect(find.text('Exit'), findsOneWidget);
+      await tester.tap(find.text('Exit'));
+      await tester.pumpAndSettle();
+      expect(exitTapped, isTrue);
+
+      final econ = EconomyFeatureImpl(initialCoins: 150)..initialize();
+      var bankCoins = 0;
+      final ledger = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('bank_screen_test'),
+          theme: AppTheme.light,
+          home: BankScreen(
+            economy: econ,
+            bankCoinsProvider: () => bankCoins,
+            transactionsProvider: () => ledger,
+            onDeposit: (amount) {
+              if (amount <= 0 || !econ.canAfford(amount)) {
+                return (success: false, message: 'Invalid deposit.');
+              }
+              econ.removeCoins(amount);
+              bankCoins += amount;
+              ledger.add('Deposited +$amount c');
+              return (success: true, message: 'Deposited $amount c.');
+            },
+            onWithdraw: (amount) {
+              if (amount <= 0 || bankCoins < amount) {
+                return (success: false, message: 'Invalid withdrawal.');
+              }
+              bankCoins -= amount;
+              econ.addCoins(amount);
+              ledger.add('Withdrew -$amount c');
+              return (success: true, message: 'Withdrew $amount c.');
+            },
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Deposit'));
+      await tester.pumpAndSettle();
+      expect(bankCoins, 50);
+      expect(econ.coins, 100);
+
+      var energy = 40;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('hospital_screen_test'),
+          theme: AppTheme.light,
+          home: HospitalScreen(
+            economy: econ,
+            energyProvider: () => energy,
+            onFirstAid: () {
+              energy = 60;
+              return (success: true, message: 'Restored to 60%!');
+            },
+            onCheckup: () {
+              econ.removeCoins(15);
+              energy = 100;
+              return (success: true, message: 'Restored to 100%!');
+            },
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('First Aid (Free)'));
+      await tester.tap(find.text('First Aid (Free)'));
+      await tester.pumpAndSettle();
+      expect(energy, 60);
+
+      var lostToolChecked = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('police_screen_test'),
+          theme: AppTheme.light,
+          home: PoliceStationScreen(
+            safetyStatusProvider: () => (
+              closedGates: 4,
+              totalGates: 4,
+              activeWorkers: 1,
+              weatherSummary: 'Spring • Sunny',
+            ),
+            onCheckLostTools: () {
+              lostToolChecked = true;
+              return (
+                success: false,
+                message: 'Tools accounted for!',
+                restoredItemId: null,
+              );
+            },
+            onOpenQuests: () {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Lost & Found'));
+      await tester.pumpAndSettle();
+      expect(lostToolChecked, isTrue);
+
+      final reg = createDefaultItemRegistry();
+      final inv = InventoryFeatureImpl();
+      for (final item in reg.allItems) {
+        inv.registerItem(item);
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('supermarket_tools_test'),
+          theme: AppTheme.light,
+          home: SupermarketScreen(
+            inventory: inv,
+            itemRegistry: reg,
+            economy: econ,
+            unlockedPlotTier: 1,
+            hoeTier: 1,
+            wateringTier: 1,
+            initialAisle: SupermarketAisle.toolsAndLand,
+            onExpandFarmLand: () => (success: true, message: 'Expanded'),
+            onUpgradeHoe: () => (success: true, message: 'Upgraded'),
+            onUpgradeWateringCan: () => (success: true, message: 'Upgraded'),
+            onPurchased: (_, _) {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tools & Farming Supplies'), findsOneWidget);
+      expect(find.text('Hoe'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('restaurant_menu_test'),
+          theme: AppTheme.light,
+          home: RestaurantScreen(
+            economy: econ,
+            inventory: inv,
+            itemRegistry: reg,
+            energy: 60,
+            onRestoreEnergy: (gain) => energy += gain,
+            onChanged: () {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Herb Cheese Toast'), findsOneWidget);
+      expect(find.text('⚡ 60%'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey<String>('hud_needs_test'),
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: GameHUD(
+              coins: 100,
+              day: 4,
+              timeOfDay: '13:45',
+              energy: 72,
+              hunger: 65,
+              hygiene: 88,
+              onDirectionChanged: (_) {},
+              onInteract: () {},
+              onInventory: () {},
+              onSettings: () {},
+              onPause: () {},
+              onQuests: () {},
+              onCrafting: () {},
+              onCooking: () {},
+              onSelectHoe: () {},
+              onSelectWateringCan: () {},
+              onSelectHarvest: () {},
+              onSelectSeed: (_) {},
+              selectedTool: SelectedTool(type: ToolType.hoe),
+              seedQuantities: const {},
+              feedbackMessage: 'Home routines active!',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hunger 65%'), findsOneWidget);
+      expect(find.text('Hygiene 88%'), findsOneWidget);
     },
   );
 }

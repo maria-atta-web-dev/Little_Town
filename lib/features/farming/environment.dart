@@ -1381,7 +1381,7 @@ class ParkBenchComponent extends WorldObject {
   }
 }
 
-/// Renders a community garden plot.
+/// Renders a community garden plot with watered/blooming state.
 class CommunityGardenComponent extends WorldObject {
   CommunityGardenComponent({required super.hitbox})
     : super(
@@ -1391,12 +1391,25 @@ class CommunityGardenComponent extends WorldObject {
         priority: -18,
       );
 
+  bool _isWatered = false;
+  bool get isWatered => _isWatered;
+
+  void markWatered() {
+    _isWatered = true;
+  }
+
+  void resetDaily() {
+    _isWatered = false;
+  }
+
   static final ui.Paint _borderPaint = ui.Paint()
     ..color = const ui.Color(0xFF6D4C3D)
     ..style = ui.PaintingStyle.stroke
     ..strokeWidth = 3.0;
   static final ui.Paint _soilPaint = ui.Paint()
     ..color = const ui.Color(0xFF6D4C41);
+  static final ui.Paint _wetSoilPaint = ui.Paint()
+    ..color = const ui.Color(0xFF4A332B);
   static final ui.Paint _plantPaint = ui.Paint()
     ..color = const ui.Color(0xFF4CAF50);
   static final ui.Paint _plantLightPaint = ui.Paint()
@@ -1405,6 +1418,8 @@ class CommunityGardenComponent extends WorldObject {
     ..color = const ui.Color(0xFFFF7043);
   static final ui.Paint _flowerGoldPaint = ui.Paint()
     ..color = const ui.Color(0xFFFFD54F);
+  static final ui.Paint _dewPaint = ui.Paint()
+    ..color = const ui.Color(0xFF81D4FA);
 
   @override
   void render(ui.Canvas canvas) {
@@ -1412,7 +1427,7 @@ class CommunityGardenComponent extends WorldObject {
     final w = size.x;
     final h = size.y;
     final rect = ui.Rect.fromLTWH(0, 0, w, h);
-    canvas.drawRect(rect, _soilPaint);
+    canvas.drawRect(rect, _isWatered ? _wetSoilPaint : _soilPaint);
     canvas.drawRect(rect, _borderPaint);
 
     for (int i = 0; i < 4; i++) {
@@ -1421,11 +1436,18 @@ class CommunityGardenComponent extends WorldObject {
         final cy = h * 0.2 + j * h * 0.3;
         canvas.drawCircle(ui.Offset(cx, cy), 5.2, _plantPaint);
         canvas.drawCircle(ui.Offset(cx - 1.2, cy - 1.2), 2.4, _plantLightPaint);
+        if (_isWatered) {
+          canvas.drawCircle(ui.Offset(cx + 2.8, cy - 2.2), 1.4, _dewPaint);
+        }
       }
     }
     canvas.drawCircle(ui.Offset(w * 0.12, h * 0.15), 3.6, _flowerPaint);
     canvas.drawCircle(ui.Offset(w * 0.88, h * 0.85), 3.6, _flowerPaint);
     canvas.drawCircle(ui.Offset(w * 0.88, h * 0.15), 3.2, _flowerGoldPaint);
+    if (_isWatered) {
+      canvas.drawCircle(ui.Offset(w * 0.12, h * 0.85), 3.4, _flowerGoldPaint);
+      canvas.drawCircle(ui.Offset(w * 0.50, h * 0.50), 3.2, _flowerPaint);
+    }
   }
 }
 
@@ -1939,6 +1961,10 @@ class EnvironmentManager extends Component {
     return null;
   }
 
+  CommunityGardenComponent? _communityGarden;
+
+  CommunityGardenComponent? get communityGarden => _communityGarden;
+
   void addObject(WorldObject object) {
     _objects.add(object);
     add(object);
@@ -2223,11 +2249,10 @@ class EnvironmentManager extends Component {
   }
 
   void _addCommunityGarden() {
-    addObject(
-      CommunityGardenComponent(
-        hitbox: const ui.Rect.fromLTWH(685, 360, 105, 85),
-      ),
+    _communityGarden = CommunityGardenComponent(
+      hitbox: const ui.Rect.fromLTWH(685, 360, 105, 85),
     );
+    addObject(_communityGarden!);
   }
 
   void _addPlayground() {

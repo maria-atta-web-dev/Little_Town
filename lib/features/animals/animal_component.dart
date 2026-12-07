@@ -286,17 +286,21 @@ class AnimalComponent extends PositionComponent {
           position,
           padding: _enclosurePadding - 1.0,
         )) {
-      _behaviorState = AnimalBehaviorState.returningToArea;
       final safePos = enclosure!.clampToWalkable(
         position,
         padding: _enclosurePadding,
       );
-      if (position.distanceTo(safePos) > 36.0) {
+      if (_wantsToEatAtTrough && _wanderTarget != null) {
         position.setFrom(safePos);
-        _wanderTarget = null;
-        _behaviorState = AnimalBehaviorState.idle;
       } else {
-        _wanderTarget = safePos;
+        _behaviorState = AnimalBehaviorState.returningToArea;
+        if (position.distanceTo(safePos) > 36.0) {
+          position.setFrom(safePos);
+          _wanderTarget = null;
+          _behaviorState = AnimalBehaviorState.idle;
+        } else {
+          _wanderTarget = safePos;
+        }
       }
     }
 
@@ -340,8 +344,12 @@ class AnimalComponent extends PositionComponent {
     }
 
     Vector2? target;
-    final following = _followTarget != null && state.isFollowingPlayer;
-    if (following) {
+    final eatingWalk = _wantsToEatAtTrough && _wanderTarget != null;
+    final following =
+        !eatingWalk && _followTarget != null && state.isFollowingPlayer;
+    if (eatingWalk) {
+      target = _wanderTarget;
+    } else if (following) {
       target = _followTarget;
     } else if (_wanderTarget != null) {
       target = _wanderTarget;
@@ -654,6 +662,27 @@ class AnimalComponent extends PositionComponent {
       anim == AnimalAnimationState.resting ? 0.78 : 0.68;
 
   void _drawStatusOverlay(ui.Canvas canvas, double cx, double yOffset) {
+    if (_animationState == AnimalAnimationState.eating) {
+      final munch = sin(_animationTimer * 12.0);
+      final dir = _facingRight ? 1.0 : -1.0;
+      _paint.color = const ui.Color(0xFFFFE082);
+      canvas.drawCircle(
+        ui.Offset(
+          cx + dir * (size.x * 0.32),
+          size.y * 0.62 - munch.abs() * 2.2,
+        ),
+        1.4,
+        _paint,
+      );
+      canvas.drawCircle(
+        ui.Offset(
+          cx + dir * (size.x * 0.40),
+          size.y * 0.68 - (1.0 - munch.abs()) * 1.8,
+        ),
+        1.1,
+        _paint,
+      );
+    }
     if (_animationState == AnimalAnimationState.happy) {
       final hy = 1.5 + yOffset - sin(_animationTimer * 8.0) * 1.4;
       canvas.drawCircle(ui.Offset(cx - 1.9, hy), 2.2, _heartPaint);
@@ -1181,6 +1210,11 @@ class AnimalComponent extends PositionComponent {
 
   void _drawDog(ui.Canvas canvas, double stride) {
     final resting = _animationState == AnimalAnimationState.resting;
+    final chew =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? sin(_animationTimer * 11.0).abs() * 2.6
+        : 0.0;
     final tailWag =
         sin(
           _animationTimer *
@@ -1230,7 +1264,7 @@ class AnimalComponent extends PositionComponent {
     canvas.drawRect(const ui.Rect.fromLTWH(3.4, -2.5, 2.5, 5.6), _paint);
 
     canvas.save();
-    canvas.translate(6.6, -2.8);
+    canvas.translate(6.6, -2.8 + chew);
     final headRRect = ui.RRect.fromRectAndRadius(
       const ui.Rect.fromLTWH(-3.6, -3.8, 7.8, 7.2),
       const ui.Radius.circular(3.2),
@@ -1253,6 +1287,11 @@ class AnimalComponent extends PositionComponent {
 
   void _drawCat(ui.Canvas canvas, double stride) {
     final resting = _animationState == AnimalAnimationState.resting;
+    final nibble =
+        (_animationState == AnimalAnimationState.eating ||
+            _animationState == AnimalAnimationState.drinking)
+        ? sin(_animationTimer * 12.0).abs() * 2.4
+        : 0.0;
     final tailSwish = sin(_animationTimer * 4.5) * 2.2;
 
     final tailPath = ui.Path()
@@ -1297,7 +1336,7 @@ class AnimalComponent extends PositionComponent {
     canvas.drawRect(const ui.Rect.fromLTWH(2.4, -2.0, 2.0, 4.6), _paint);
 
     canvas.save();
-    canvas.translate(5.2, -2.2);
+    canvas.translate(5.2, -2.2 + nibble);
 
     final earLeft = ui.Path()
       ..moveTo(-2.8, -2.2)
@@ -1460,7 +1499,7 @@ class AnimalComponent extends PositionComponent {
     final dip =
         (_animationState == AnimalAnimationState.eating ||
             _animationState == AnimalAnimationState.drinking)
-        ? 3.8
+        ? sin(_animationTimer * 10.0).abs() * 3.8
         : 0.0;
 
     // Short perky tail
@@ -1597,7 +1636,7 @@ class AnimalComponent extends PositionComponent {
     final dip =
         (_animationState == AnimalAnimationState.eating ||
             _animationState == AnimalAnimationState.drinking)
-        ? 1.8
+        ? sin(_animationTimer * 13.0).abs() * 2.4
         : 0.0;
 
     canvas.save();

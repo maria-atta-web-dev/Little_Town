@@ -38,6 +38,8 @@ class _HiringScreenState extends State<HiringScreen> {
     (id: 'enclosure_cow', label: 'Cow Pasture'),
     (id: 'enclosure_sheep', label: 'Sheep Meadow'),
     (id: 'enclosure_duck', label: 'Duck Pond'),
+    (id: 'enclosure_goat', label: 'Goat Pen'),
+    (id: 'enclosure_rabbit', label: 'Rabbit Hutch'),
     (id: 'fishing_pond', label: 'Fishing Lake'),
     (id: 'farm_hub', label: 'Farm Hub'),
   ];
@@ -254,12 +256,28 @@ class _HiringScreenState extends State<HiringScreen> {
       );
     }
 
+    final dailyPayroll = hired.fold<int>(0, (sum, w) => sum + w.dailySalary);
+
     return ListView.separated(
       padding: const EdgeInsets.all(12),
-      itemCount: hired.length,
+      itemCount: hired.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
-        final w = hired[index];
+        if (index == 0) {
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: AppTheme.cozyCard(radius: 10),
+            child: Text(
+              'Active Team: ${hired.length} • Daily Payroll: $dailyPayroll c/day',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: CozyPalette.inkDark,
+                fontSize: 12.5,
+              ),
+            ),
+          );
+        }
+        final w = hired[index - 1];
         final cat = widget.workersFeature.catalogEntryFor(w.id);
         return Container(
           padding: const EdgeInsets.all(12),

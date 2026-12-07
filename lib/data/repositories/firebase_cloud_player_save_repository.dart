@@ -57,30 +57,9 @@ class FirebaseCloudPlayerSaveRepository implements CloudPlayerSaveRepository {
     }
 
     try {
-      await _documentRef().set(<String, dynamic>{
-        'playerId': save.playerId,
-        'schemaVersion': save.schemaVersion,
-        'lastSavedAt': save.lastSavedAt?.toIso8601String(),
-        'lastSyncedAt': DateTime.now().toIso8601String(),
-        'coins': save.coins,
-        'experience': save.experience,
-        'energy': save.energy,
-        'gameTimeDay': save.gameTimeDay,
-        'gameTimeSeconds': save.gameTimeSeconds,
-        'inventory': save.inventory,
-        'farmPlots': save.farmPlots,
-        'npcFriendships': save.npcFriendships,
-        'animalStates': save.animalStates,
-        'questStates': save.questStates,
-        'recipeStates': save.recipeStates,
-        'cookingRecipeStates': save.cookingRecipeStates,
-        'fishingProgress': save.fishingProgress,
-        'weatherState': save.weatherState,
-        'seasonState': save.seasonState,
-        'playerPosition': save.playerPosition,
-        if (save.characterAppearance != null)
-          'characterAppearance': save.characterAppearance!.toJson(),
-      }, SetOptions(merge: true));
+      final payload = save.toJson();
+      payload['lastSyncedAt'] = DateTime.now().toIso8601String();
+      await _documentRef().set(payload, SetOptions(merge: true));
     } catch (error) {
       throw CloudSaveException(
         message: 'Failed to upload player save to cloud: $error',

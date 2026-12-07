@@ -23,6 +23,7 @@ class Item {
     this.sellValue,
     this.isSellable = false,
     this.isBuyable = false,
+    this.isProtectedFromSale = false,
   });
 
   /// Unique identifier for this item type.
@@ -49,14 +50,76 @@ class Item {
   /// Price in coins received when selling one unit, or null if not sellable.
   final int? sellValue;
 
-  /// Whether this item can be sold to a shop.
+  /// Whether this item can be sold to a shop or market stall.
   final bool isSellable;
 
   /// Whether this item can be bought from a shop.
   final bool isBuyable;
 
+  /// Whether this item is explicitly protected from ordinary selling.
+  final bool isProtectedFromSale;
+
   /// Returns true if this item can be traded (bought or sold).
   bool get isTradable => isBuyable || isSellable;
+
+  /// Returns true if this item passes both [isSellable] and [ItemSellingPolicy].
+  bool get canSell => ItemSellingPolicy.canSell(this);
+}
+
+/// Centralized item selling policy protecting essential progression items
+/// (crop seeds, saplings, tools, equipment, and special quest/progression items).
+class ItemSellingPolicy {
+  ItemSellingPolicy._();
+
+  static const Set<ItemCategory> protectedCategories = <ItemCategory>{
+    ItemCategory.seed,
+    ItemCategory.tool,
+    ItemCategory.special,
+  };
+
+  static const Set<String> protectedItemIds = <String>{
+    'seed_turnip',
+    'seed_carrot',
+    'seed_tomato',
+    'seed_potato',
+    'seed_strawberry',
+    'sapling_apple',
+    'sapling_cherry',
+    'sapling_orange',
+    'sapling_peach',
+    'sapling_mango',
+    'tool_hoe',
+    'tool_watering_can',
+    'tool_hoe_upgraded',
+    'tool_watering_can_upgraded',
+    'fishing_lure',
+    'craft_seed_bag',
+    'special_lucky_coin',
+  };
+
+  /// Returns true if [item] is protected from ordinary selling.
+  static bool isProtected(Item item) {
+    if (item.isProtectedFromSale) return true;
+    if (protectedCategories.contains(item.category)) return true;
+    if (protectedItemIds.contains(item.id)) return true;
+    if (item.id.startsWith('seed_') ||
+        item.id.startsWith('sapling_') ||
+        item.id.startsWith('tool_') ||
+        item.id.startsWith('special_')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Returns true only when [item] is non-null, not protected, sellable,
+  /// and has a positive [Item.sellValue].
+  static bool canSell(Item? item) {
+    if (item == null) return false;
+    if (isProtected(item)) return false;
+    if (!item.isSellable) return false;
+    final price = item.sellValue;
+    return price != null && price > 0;
+  }
 }
 
 /// Seed item definitions.

@@ -32,6 +32,7 @@ class InventoryScreen extends StatefulWidget {
 class _InventoryScreenState extends State<InventoryScreen> {
   ItemCategory? _selectedCategory;
   String? _selectedItemId;
+  bool _eating = false;
 
   List<ItemCategory> get _categories => ItemCategory.values;
 
@@ -72,18 +73,24 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   void _eatSelected() {
+    if (_eating) return;
     final itemId = _selectedItemId;
     if (itemId == null || widget.onEatFood == null) return;
-    final msg = widget.onEatFood!(itemId);
-    setState(() {
-      if (!widget.inventory.has(itemId, 1)) {
-        _selectedItemId = null;
+    _eating = true;
+    try {
+      final msg = widget.onEatFood!(itemId);
+      setState(() {
+        if (!widget.inventory.has(itemId, 1)) {
+          _selectedItemId = null;
+        }
+      });
+      if (msg != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+        );
       }
-    });
-    if (msg != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
-      );
+    } finally {
+      _eating = false;
     }
   }
 
@@ -378,7 +385,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
     }
 
-    final isSellable = item.isSellable && item.sellValue != null;
+    final isSellable = item.canSell;
     final quantity = slot.quantity;
 
     return Container(
@@ -460,7 +467,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return const SizedBox.shrink();
     }
 
-    final isSellable = item.isSellable && item.sellValue != null;
+    final isSellable = item.canSell;
     final energyGain = energyRestoreForItem(item.id);
     final canEat = widget.onEatFood != null && energyGain > 0;
     if (!isSellable && !canEat) {

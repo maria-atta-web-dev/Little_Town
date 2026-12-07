@@ -51,8 +51,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF8BC34A),
       buyValue: 5,
       sellValue: 2,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -65,8 +66,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFFE53935),
       buyValue: 8,
       sellValue: 3,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -79,8 +81,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFFC62828),
       buyValue: 10,
       sellValue: 4,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -93,8 +96,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF795548),
       buyValue: 8,
       sellValue: 3,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -107,8 +111,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFFD32F2F),
       buyValue: 15,
       sellValue: 6,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
 
@@ -259,8 +264,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF795548),
       buyValue: 50,
       sellValue: 25,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -273,8 +279,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF29B6F6),
       buyValue: 75,
       sellValue: 37,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -287,8 +294,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF90A4AE),
       buyValue: 150,
       sellValue: 75,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -301,8 +309,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF546E7A),
       buyValue: 200,
       sellValue: 100,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
 
@@ -391,8 +400,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF795548),
       buyValue: 5,
       sellValue: 2,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -421,26 +431,13 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFFFFD700),
       buyValue: 100,
       sellValue: 50,
-      isSellable: true,
+      isSellable: false,
       isBuyable: false,
+      isProtectedFromSale: true,
     ),
   );
 
-  // === ANIMAL FEED & PRODUCTS ===
-  registry.register(
-    Item(
-      id: 'animal_feed',
-      name: 'Animal Feed',
-      description: 'Nutritious grain and hay blend for all farm animals.',
-      category: ItemCategory.material,
-      stackLimit: 99,
-      iconColor: const Color(0xFFE6BE53),
-      buyValue: 6,
-      sellValue: 3,
-      isSellable: true,
-      isBuyable: true,
-    ),
-  );
+  // === ANIMAL PRODUCTS ===
   registry.register(
     Item(
       id: 'animal_product_egg',
@@ -838,8 +835,9 @@ ItemRegistry createDefaultItemRegistry() {
       iconColor: const Color(0xFF00ACC1),
       buyValue: 18,
       sellValue: 9,
-      isSellable: true,
+      isSellable: false,
       isBuyable: true,
+      isProtectedFromSale: true,
     ),
   );
   registry.register(
@@ -1007,8 +1005,9 @@ ItemRegistry createDefaultItemRegistry() {
         iconColor: sapling.color,
         buyValue: sapling.price,
         sellValue: sapling.price ~/ 2,
-        isSellable: true,
+        isSellable: false,
         isBuyable: true,
+        isProtectedFromSale: true,
       ),
     );
   }
@@ -1049,6 +1048,27 @@ ItemRegistry createDefaultItemRegistry() {
       color: Color(0xFFEC407A),
       sell: 38,
     ),
+    (
+      id: 'food_cherry_tart',
+      name: 'Cherry Tart',
+      desc: 'Flaky orchard pastry baked with fresh cherries (+38 Energy).',
+      color: Color(0xFFD81B60),
+      sell: 42,
+    ),
+    (
+      id: 'food_peach_cobbler',
+      name: 'Peach Cobbler',
+      desc: 'Warm golden cobbler topped with sweet peaches (+40 Energy).',
+      color: Color(0xFFFF7043),
+      sell: 46,
+    ),
+    (
+      id: 'food_mango_smoothie',
+      name: 'Mango Smoothie',
+      desc: 'Creamy chilled mango and farm milk blend (+36 Energy).',
+      color: Color(0xFFFFC107),
+      sell: 48,
+    ),
   ]) {
     registry.register(
       Item(
@@ -1079,6 +1099,9 @@ int energyRestoreForItem(String itemId) {
     'fruit_peach' => 18,
     'fruit_mango' => 20,
     'fruit_salad' => 42,
+    'food_cherry_tart' => 38,
+    'food_peach_cobbler' => 40,
+    'food_mango_smoothie' => 36,
     'animal_product_milk' => 20,
     'animal_product_goat_milk' => 22,
     'vegetable_soup' => 30,
@@ -1090,6 +1113,34 @@ int energyRestoreForItem(String itemId) {
     'meal_fish_platter' => 45,
     'meal_cheese_toast' => 25,
     'cooking_butter' => 10,
+    _ => 0,
+  };
+}
+
+/// Returns how much hunger eating [itemId] restores, or 0 if not edible.
+int hungerRestoreForItem(String itemId) {
+  return switch (itemId) {
+    'food_bread' => 30,
+    'food_apple' => 18,
+    'fruit_cherry' => 18,
+    'fruit_orange' => 20,
+    'fruit_peach' => 22,
+    'fruit_mango' => 25,
+    'fruit_salad' => 50,
+    'food_cherry_tart' => 45,
+    'food_peach_cobbler' => 48,
+    'food_mango_smoothie' => 42,
+    'animal_product_milk' => 20,
+    'animal_product_goat_milk' => 24,
+    'vegetable_soup' => 45,
+    'berry_pie' => 50,
+    'tomato_salad' => 32,
+    'roasted_vegetables' => 48,
+    'fresh_fish_meal' => 60,
+    'meal_pancakes' => 45,
+    'meal_fish_platter' => 60,
+    'meal_cheese_toast' => 35,
+    'cooking_butter' => 12,
     _ => 0,
   };
 }

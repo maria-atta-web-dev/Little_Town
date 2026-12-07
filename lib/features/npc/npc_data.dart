@@ -119,7 +119,7 @@ class NPCData {
   }
 }
 
-/// Friendship state for a single NPC.
+/// Friendship and social memory state for a single NPC.
 class NPCFriendship {
   NPCFriendship({
     required this.npcId,
@@ -127,6 +127,8 @@ class NPCFriendship {
     this.timesTalked = 0,
     this.timesGifted = 0,
     this.lastGiftedAt,
+    this.lastTalkedDay = 0,
+    this.lastActivity = 'idle',
   });
 
   final String npcId;
@@ -134,6 +136,8 @@ class NPCFriendship {
   int timesTalked;
   int timesGifted;
   DateTime? lastGiftedAt;
+  int lastTalkedDay;
+  String lastActivity;
 
   /// Friendship level derived from points (0 = stranger, 5 = best friend).
   int get level {
@@ -152,6 +156,8 @@ class NPCFriendship {
       'timesTalked': timesTalked,
       'timesGifted': timesGifted,
       'lastGiftedAt': lastGiftedAt?.toIso8601String(),
+      'lastTalkedDay': lastTalkedDay,
+      'lastActivity': lastActivity,
     };
   }
 
@@ -162,6 +168,8 @@ class NPCFriendship {
       timesTalked: _readInt(json, 'timesTalked') ?? 0,
       timesGifted: _readInt(json, 'timesGifted') ?? 0,
       lastGiftedAt: _readDateTime(json, 'lastGiftedAt'),
+      lastTalkedDay: _readInt(json, 'lastTalkedDay') ?? 0,
+      lastActivity: json['lastActivity'] as String? ?? 'idle',
     );
   }
 
@@ -265,7 +273,7 @@ NPCRegistry createDefaultNPCRegistry() {
       isFemale: true,
       homeLocation: Vector2(745, 226),
       preferredLocation: Vector2(597, 244),
-      assignedArea: const ui.Rect.fromLTWH(525, 226, 260, 54),
+      assignedArea: const ui.Rect.fromLTWH(525, 226, 260, 80),
       schedule: [
         ScheduleEntry(
           startSecond: 6 * 3600,
@@ -277,7 +285,7 @@ NPCRegistry createDefaultNPCRegistry() {
           startSecond: 12 * 3600,
           endSecond: 14 * 3600,
           location: Vector2(648, 250),
-          action: 'lunch_break',
+          action: 'eating_lunch',
         ),
         ScheduleEntry(
           startSecond: 14 * 3600,
@@ -287,6 +295,12 @@ NPCRegistry createDefaultNPCRegistry() {
         ),
         ScheduleEntry(
           startSecond: 18 * 3600,
+          endSecond: 20 * 3600,
+          location: Vector2(579, 289),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 20 * 3600,
           endSecond: 22 * 3600,
           location: Vector2(745, 226),
           action: 'at_home',
@@ -303,10 +317,15 @@ NPCRegistry createDefaultNPCRegistry() {
           'Hello! Welcome to our little town!',
           'Good to see you, neighbor! Fresh seeds are ready in the store.',
           'How is your cozy farm coming along today?',
+          'Every neighbor pitching in makes our town feel truly alive!',
         ],
         'how_are_you': [
           'I am feeling wonderful! The sunshine makes everyone smile.',
           'Business is lively today—folks love fresh farm produce!',
+        ],
+        'community': [
+          'Every evening I rest on the town bench to greet neighbors after shop hours.',
+          'Elsa and Nadia keep our community garden blooming all week long!',
         ],
         'help': [
           'If you grow crops or collect fresh eggs, you can sell them or share gifts with neighbors!',
@@ -417,7 +436,7 @@ NPCRegistry createDefaultNPCRegistry() {
       isFemale: true,
       homeLocation: Vector2(747, 556),
       preferredLocation: Vector2(676, 402),
-      assignedArea: const ui.Rect.fromLTWH(645, 355, 165, 215),
+      assignedArea: const ui.Rect.fromLTWH(645, 275, 165, 295),
       schedule: [
         ScheduleEntry(
           startSecond: 7 * 3600,
@@ -429,7 +448,7 @@ NPCRegistry createDefaultNPCRegistry() {
           startSecond: 11 * 3600,
           endSecond: 12 * 3600,
           location: Vector2(747, 556),
-          action: 'at_home',
+          action: 'eating_lunch',
         ),
         ScheduleEntry(
           startSecond: 12 * 3600,
@@ -439,6 +458,12 @@ NPCRegistry createDefaultNPCRegistry() {
         ),
         ScheduleEntry(
           startSecond: 15 * 3600,
+          endSecond: 17 * 3600,
+          location: Vector2(749, 293),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 17 * 3600,
           endSecond: 19 * 3600,
           location: Vector2(747, 556),
           action: 'at_home',
@@ -459,6 +484,10 @@ NPCRegistry createDefaultNPCRegistry() {
         'how_are_you': [
           'So relaxed! Watching butterflies among the blossoms always cheers me up.',
           'I feel peaceful and happy tending the flowers.',
+        ],
+        'community': [
+          'Walk up to the Community Garden anytime and give it a splash of water with me!',
+          'Nadia and Ayesha help me rotate the flowerbeds so every season shines.',
         ],
         'help': [
           'Watering your crops each day helps them grow much faster!',
@@ -573,7 +602,7 @@ NPCRegistry createDefaultNPCRegistry() {
           startSecond: 12 * 3600,
           endSecond: 13 * 3600,
           location: Vector2(842, 398),
-          action: 'at_home',
+          action: 'eating_lunch',
         ),
         ScheduleEntry(
           startSecond: 13 * 3600,
@@ -583,6 +612,12 @@ NPCRegistry createDefaultNPCRegistry() {
         ),
         ScheduleEntry(
           startSecond: 17 * 3600,
+          endSecond: 19 * 3600,
+          location: Vector2(749, 293),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 19 * 3600,
           endSecond: 20 * 3600,
           location: Vector2(842, 398),
           action: 'at_home',
@@ -603,6 +638,10 @@ NPCRegistry createDefaultNPCRegistry() {
         'how_are_you': [
           'Busy crafting, just the way I like it!',
           'Tired hands, happy heart—plenty of good woodwork done.',
+        ],
+        'community': [
+          'I oil the park benches every week so folks have a comfy place to sit.',
+          'Craft a wooden fence anytime—strong craftsmanship keeps neighbors happy!',
         ],
         'help': [
           'Open Craft from the side menu to turn wood and fiber into fences or signs!',
@@ -634,7 +673,7 @@ NPCRegistry createDefaultNPCRegistry() {
       isFemale: true,
       homeLocation: Vector2(657, 360),
       preferredLocation: Vector2(582, 308),
-      assignedArea: const ui.Rect.fromLTWH(532, 236, 190, 134),
+      assignedArea: const ui.Rect.fromLTWH(532, 224, 540, 150),
       schedule: [
         ScheduleEntry(
           startSecond: 8 * 3600,
@@ -644,9 +683,9 @@ NPCRegistry createDefaultNPCRegistry() {
         ),
         ScheduleEntry(
           startSecond: 11 * 3600,
-          endSecond: 12 * 3600,
-          location: Vector2(657, 360),
-          action: 'at_home',
+          endSecond: 13 * 3600,
+          location: Vector2(1030, 238),
+          action: 'shopping',
         ),
         ScheduleEntry(
           startSecond: 13 * 3600,
@@ -656,6 +695,12 @@ NPCRegistry createDefaultNPCRegistry() {
         ),
         ScheduleEntry(
           startSecond: 16 * 3600,
+          endSecond: 18 * 3600,
+          location: Vector2(579, 289),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 18 * 3600,
           endSecond: 20 * 3600,
           location: Vector2(657, 360),
           action: 'at_home',
@@ -676,6 +721,10 @@ NPCRegistry createDefaultNPCRegistry() {
         'how_are_you': [
           'Super happy! I love walking along the sunny town paths!',
           'Full of energy and excited to say hi!',
+        ],
+        'community': [
+          'Before lunch I pick up groceries at the Supermarket, then relax on the bench.',
+          'Cashier Elena and Chef Omar keep the town shops bustling!',
         ],
         'help': [
           'Check your Quest Journal on the right menu for fun town missions!',
@@ -923,6 +972,88 @@ NPCRegistry createDefaultNPCRegistry() {
       },
       giftPreferences: {'food_apple': 10, 'food_bread': 8, 'fruit_cherry': 12},
       introDialogue: "Hi! I'm Zayd! Our playground is super fun and safe.",
+    ),
+  );
+
+  // 11. Hassan — Town courier & evening gardener (morning store run, afternoon market, evening bench)
+  registry.register(
+    NPCData(
+      id: 'npc_resident_hassan',
+      name: 'Hassan',
+      role: NPCRole.resident,
+      personality: NPCPersonality.calm,
+      homeLocation: Vector2(960, 444),
+      preferredLocation: Vector2(1030, 236),
+      assignedArea: const ui.Rect.fromLTWH(720, 224, 520, 236),
+      schedule: [
+        ScheduleEntry(
+          startSecond: 6 * 3600,
+          endSecond: 10 * 3600,
+          location: Vector2(1030, 236),
+          action: 'shopping',
+        ),
+        ScheduleEntry(
+          startSecond: 10 * 3600,
+          endSecond: 13 * 3600,
+          location: Vector2(1181, 224),
+          action: 'visiting_market_stall',
+        ),
+        ScheduleEntry(
+          startSecond: 13 * 3600,
+          endSecond: 14 * 3600,
+          location: Vector2(960, 444),
+          action: 'eating_lunch',
+        ),
+        ScheduleEntry(
+          startSecond: 14 * 3600,
+          endSecond: 17 * 3600,
+          location: Vector2(745, 408),
+          action: 'watering_garden',
+        ),
+        ScheduleEntry(
+          startSecond: 17 * 3600,
+          endSecond: 20 * 3600,
+          location: Vector2(749, 293),
+          action: 'sitting_bench',
+        ),
+        ScheduleEntry(
+          startSecond: 20 * 3600,
+          endSecond: 6 * 3600 + 86400,
+          location: Vector2(960, 444),
+          action: 'sleeping',
+        ),
+      ],
+      dialogue: {
+        'greeting': [
+          'Good day, friend! Fresh supplies just arrived on the main avenue.',
+          'Busy morning picking up flour and feed at the Supermarket!',
+          'The afternoon breeze by the community garden feels wonderful.',
+        ],
+        'how_are_you': [
+          'Doing well! Delivering parcels between shops keeps me active.',
+          'Always happy to share a quiet bench chat after chores!',
+        ],
+        'community': [
+          'Every neighbor has a role—Tom tends fields, Sam builds benches, and Elsa tends gardens.',
+          'If you need cash safely stored, Teller Tariq at the Bank is right across the road.',
+        ],
+        'help': [
+          'Visit the Supermarket to pick up saplings, seeds, or animal feed!',
+          'You can sit and catch your breath on any wooden Park Bench in town.',
+        ],
+        'farewell': ['Safe travels along the avenues!', 'Catch you tomorrow!'],
+        'gift_response': [
+          'For me? That is very kind of you!',
+          'Thank you! I really appreciate it.',
+        ],
+      },
+      giftPreferences: {
+        'food_bread': 10,
+        'food_apple': 8,
+        'fruit_orange': 12,
+        'material_wood': 5,
+      },
+      introDialogue: "Hi, I'm Hassan! I help move supplies around town and tend the evening beds.",
     ),
   );
 

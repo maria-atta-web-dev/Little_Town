@@ -60,7 +60,7 @@ class DialogueSystem {
     return _lineIndex + 1 < availableCount;
   }
 
-  /// Starts a conversation with [npcId].
+  /// Starts a conversation with [npcId], rotating initial greeting line from conversation history.
   void start(String npcId) {
     final data = npcFeature.npcData(npcId);
     if (data == null) {
@@ -69,10 +69,12 @@ class DialogueSystem {
     }
     _currentNpcId = npcId;
     _currentNodeId = 'greeting';
-    _lineIndex = 0;
+    final historyCount = npcFeature.friendshipFor(npcId).timesTalked;
+    final greetingCount = data.dialogue['greeting']?.length ?? 1;
+    _lineIndex = greetingCount > 0 ? historyCount % greetingCount : 0;
   }
 
-  /// Selects a topic node (`greeting`, `how_are_you`, `help`, `farewell`)
+  /// Selects a topic node (`greeting`, `how_are_you`, `community`, `help`, `farewell`)
   /// while keeping the conversation open cleanly.
   void selectTopic(String topicContext) {
     if (!isActive) return;
@@ -81,7 +83,9 @@ class DialogueSystem {
     if (data.dialogue.containsKey(topicContext) &&
         (data.dialogue[topicContext]?.isNotEmpty ?? false)) {
       _currentNodeId = topicContext;
-      _lineIndex = 0;
+      final count = data.dialogue[topicContext]!.length;
+      final historyCount = npcFeature.friendshipFor(_currentNpcId!).timesTalked;
+      _lineIndex = count > 0 ? historyCount % count : 0;
     } else {
       _currentNodeId = 'greeting';
       _lineIndex = 0;

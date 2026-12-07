@@ -49,6 +49,7 @@ class SellableItem {
     required this.sellPrice,
     required this.quantity,
     required this.category,
+    this.itemCategory = ItemCategory.material,
     this.iconColor,
   });
 
@@ -58,6 +59,7 @@ class SellableItem {
   final int sellPrice;
   final int quantity;
   final String category;
+  final ItemCategory itemCategory;
   final int? iconColor;
 
   /// The total earnings if all units are sold.
@@ -83,8 +85,9 @@ class SellingFeatureImpl implements SellingFeature {
   List<SellableItem> get sellableItems {
     final result = <SellableItem>[];
     for (final slot in _inventory.slots) {
+      if (slot.quantity <= 0) continue;
       final item = _itemRegistry.itemById(slot.itemId);
-      if (item == null || !item.isSellable || item.sellValue == null) {
+      if (item == null || !ItemSellingPolicy.canSell(item)) {
         continue;
       }
       result.add(
@@ -95,7 +98,8 @@ class SellingFeatureImpl implements SellingFeature {
           sellPrice: item.sellValue!,
           quantity: slot.quantity,
           category: _categoryName(item.category),
-          iconColor: item.iconColor.value,
+          itemCategory: item.category,
+          iconColor: item.iconColor.toARGB32(),
         ),
       );
     }
@@ -105,7 +109,7 @@ class SellingFeatureImpl implements SellingFeature {
   @override
   SellableItem? sellableFor(String itemId) {
     final item = _itemRegistry.itemById(itemId);
-    if (item == null || !item.isSellable || item.sellValue == null) {
+    if (item == null || !ItemSellingPolicy.canSell(item)) {
       return null;
     }
     final quantity = _inventory.quantityOf(itemId);
@@ -119,7 +123,8 @@ class SellingFeatureImpl implements SellingFeature {
       sellPrice: item.sellValue!,
       quantity: quantity,
       category: _categoryName(item.category),
-      iconColor: item.iconColor.value,
+      itemCategory: item.category,
+      iconColor: item.iconColor.toARGB32(),
     );
   }
 
@@ -136,8 +141,8 @@ class SellingFeatureImpl implements SellingFeature {
       );
     }
 
-    final sellable = sellableFor(itemId);
-    if (sellable == null) {
+    final item = _itemRegistry.itemById(itemId);
+    if (item == null) {
       return (
         result: SellResult.itemNotFound,
         totalEarnings: 0,
@@ -145,7 +150,16 @@ class SellingFeatureImpl implements SellingFeature {
       );
     }
 
-    if (sellable.quantity < quantity) {
+    if (!ItemSellingPolicy.canSell(item)) {
+      return (
+        result: SellResult.itemNotSellable,
+        totalEarnings: 0,
+        newBalance: _economy.coins,
+      );
+    }
+
+    final available = _inventory.quantityOf(itemId);
+    if (available < quantity) {
       return (
         result: SellResult.insufficientQuantity,
         totalEarnings: 0,
@@ -153,11 +167,14 @@ class SellingFeatureImpl implements SellingFeature {
       );
     }
 
-    final totalEarnings = quantity * sellable.sellPrice;
+    final totalEarnings = quantity * item.sellValue!;
 
-    // Remove from inventory
     final removeResult = _inventory.remove(itemId, quantity);
-    if (removeResult.result != InventoryResult.success) {
+    if (removeResult.result != InventoryResult.success ||
+        removeResult.removed != quantity) {
+      if (removeResult.removed > 0) {
+        _inventory.add(itemId, removeResult.removed, item);
+      }
       return (
         result: SellResult.insufficientQuantity,
         totalEarnings: 0,
@@ -165,15 +182,9 @@ class SellingFeatureImpl implements SellingFeature {
       );
     }
 
-    // Add coins
     final addResult = _economy.addCoins(totalEarnings);
     if (addResult.result != EconomyResult.success) {
-      // Refund inventory if economy add failed
-      _inventory.add(
-        itemId,
-        removeResult.removed,
-        sellable.itemName.isNotEmpty ? _itemRegistry.itemById(itemId) : null,
-      );
+      _inventory.add(itemId, removeResult.removed, item);
       return (
         result: SellResult.insufficientQuantity,
         totalEarnings: 0,

@@ -147,9 +147,10 @@ class NpcFeatureImpl implements NpcFeature {
       final changed = _lastScheduleAction[comp.id] != scheduleKey;
       _lastScheduleAction[comp.id] = scheduleKey;
       comp.setCurrentActivity(entry.action);
+      friendshipFor(comp.id).lastActivity = entry.action;
 
-      if (entry.action == 'sleeping') {
-        if ((comp.position - entry.location).length > 8.0) {
+      if (entry.action == 'sleeping' || entry.action == 'sitting_bench') {
+        if ((comp.position - entry.location).length > 6.0) {
           comp.setTarget(entry.location);
         } else if (comp.state == NPCAnimationState.walking) {
           comp.stop();
@@ -159,6 +160,12 @@ class NpcFeatureImpl implements NpcFeature {
 
       if (changed) {
         comp.setTarget(entry.location);
+        continue;
+      }
+
+      if (entry.action == 'fishing' ||
+          entry.action == 'working_bench' ||
+          entry.action == 'tending_shop') {
         continue;
       }
 
@@ -194,8 +201,45 @@ class NpcFeatureImpl implements NpcFeature {
     return List<String>.unmodifiable(lines.where((l) => l.isNotEmpty));
   }
 
+  /// Triggers natural short social chats between nearby villagers during active hours.
+  void updateSocialInteractions() {
+    final list = _components.values.toList(growable: false);
+    for (int i = 0; i < list.length; i++) {
+      final a = list[i];
+      if (!a.canStartSocialChat) continue;
+      for (int j = i + 1; j < list.length; j++) {
+        final b = list[j];
+        if (!b.canStartSocialChat) continue;
+        if (a.npcData.isChild != b.npcData.isChild) continue;
+        if (a.position.distanceTo(b.position) <= 36.0) {
+          a.startSocialChat(b.position);
+          b.startSocialChat(a.position);
+          break;
+        }
+      }
+    }
+  }
+
+  /// Returns true if any gardener NPC is actively watering near the community garden.
+  bool get isGardenerWateringCommunityGarden {
+    for (final comp in _components.values) {
+      if (comp.currentActivity == 'watering_garden' &&
+          comp.position.x >= 650 &&
+          comp.position.x <= 800 &&
+          comp.position.y >= 340 &&
+          comp.position.y <= 460) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
-  String? startConversation(String npcId, {Vector2? playerPosition}) {
+  String? startConversation(
+    String npcId, {
+    Vector2? playerPosition,
+    int? currentGameDay,
+  }) {
     final comp = _components[npcId];
     if (comp == null) return null;
 
@@ -208,17 +252,35 @@ class NpcFeatureImpl implements NpcFeature {
     if (data == null) return null;
 
     final friendship = friendshipFor(npcId);
+    final isFirstMeeting =
+        friendship.timesTalked == 0 && data.introDialogue.isNotEmpty;
+    if (currentGameDay == null || friendship.lastTalkedDay != currentGameDay) {
+      friendship.friendshipPoints += 2;
+      if (currentGameDay != null) {
+        friendship.lastTalkedDay = currentGameDay;
+      }
+    }
+
     final greetingLines = data.dialogue['greeting'];
     if (greetingLines == null || greetingLines.isEmpty) {
-      return 'Hello! Welcome to our little town!';
+      friendship.timesTalked++;
+      return isFirstMeeting
+          ? data.introDialogue
+          : 'Hello! Welcome to our little town!';
     }
 
     final available = greetingLines.where((l) => l.isNotEmpty).toList();
-    if (available.isEmpty) return 'Hello! Welcome to our little town!';
+    if (available.isEmpty) {
+      friendship.timesTalked++;
+      return 'Hello! Welcome to our little town!';
+    }
 
     final index = friendship.timesTalked % available.length;
     friendship.timesTalked++;
 
+    if (isFirstMeeting) {
+      return data.introDialogue;
+    }
     return available[index];
   }
 
@@ -266,6 +328,9 @@ class NpcFeatureImpl implements NpcFeature {
 
   @override
   List<Map<String, dynamic>> friendshipsToJson() {
+    for (final npcId in _components.keys) {
+      friendshipFor(npcId).lastActivity = _components[npcId]!.currentActivity;
+    }
     return _friendships.values.map((f) => f.toJson()).toList();
   }
 
@@ -277,6 +342,10 @@ class NpcFeatureImpl implements NpcFeature {
         final friendship = NPCFriendship.fromJson(entry);
         if (friendship.npcId.isNotEmpty) {
           _friendships[friendship.npcId] = friendship;
+          final comp = _components[friendship.npcId];
+          if (comp != null && friendship.lastActivity.isNotEmpty) {
+            comp.setCurrentActivity(friendship.lastActivity);
+          }
         }
       } on AppException catch (error, stackTrace) {
         AppErrorHandler.instance.handle(

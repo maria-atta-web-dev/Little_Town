@@ -25,7 +25,10 @@ class NPCComponent extends PositionComponent {
   double _blinkTimer = 0.0;
   Vector2? _target;
   final Vector2 _velocity = Vector2.zero();
+  final Vector2 _tempDiff = Vector2.zero();
   double _talkTimer = 0.0;
+  double _socialTimer = 0.0;
+  double _socialCooldown = 0.0;
   bool _inConversation = false;
   double _stuckTimer = 0.0;
   double _detourTimer = 0.0;
@@ -60,9 +63,27 @@ class NPCComponent extends PositionComponent {
   String get name => npcData.name;
   Vector2? get currentTarget => _target;
   String get currentActivity => _currentActivity;
+  bool get isSocializing => _socialTimer > 0;
+  bool get canStartSocialChat =>
+      !_inConversation &&
+      _socialTimer <= 0 &&
+      _socialCooldown <= 0 &&
+      _currentActivity != 'sleeping' &&
+      _currentActivity != 'fishing';
 
   void setCurrentActivity(String activity) {
     _currentActivity = activity;
+  }
+
+  /// Briefly pauses and animates a friendly chat with a passing villager.
+  void startSocialChat(Vector2 partnerPosition, {double duration = 2.6}) {
+    if (!canStartSocialChat) return;
+    faceToward(partnerPosition);
+    _socialTimer = duration;
+    _socialCooldown = 28.0;
+    _state = NPCAnimationState.talking;
+    _talkTimer = 0.0;
+    _velocity.setZero();
   }
 
   ui.Rect get hitbox {
@@ -201,10 +222,25 @@ class NPCComponent extends PositionComponent {
     super.update(dt);
     priority = position.y.toInt();
     _blinkTimer += dt;
+    if (_socialCooldown > 0) {
+      _socialCooldown = max(0.0, _socialCooldown - dt);
+    }
 
     if (_inConversation) {
       _state = NPCAnimationState.talking;
       _velocity.setZero();
+      return;
+    }
+
+    if (_socialTimer > 0) {
+      _socialTimer = max(0.0, _socialTimer - dt);
+      _state = NPCAnimationState.talking;
+      _velocity.setZero();
+      if (_socialTimer == 0.0) {
+        _state = _target != null
+            ? NPCAnimationState.walking
+            : NPCAnimationState.idle;
+      }
       return;
     }
 
@@ -219,10 +255,12 @@ class NPCComponent extends PositionComponent {
     }
 
     if (_target != null) {
-      final diff = _target! - position;
-      final distance = diff.length;
+      _tempDiff
+        ..setFrom(_target!)
+        ..sub(position);
+      final distance = _tempDiff.length;
       if (distance > 4.0) {
-        final dir = diff.clone()..normalize();
+        final dir = _tempDiff.clone()..normalize();
         var moved = false;
 
         if (_detourTimer > 0) {
@@ -278,7 +316,7 @@ class NPCComponent extends PositionComponent {
           final newDist = (_target! - position).length;
           final blocker = blockY ?? blockX;
           if (blocker != null && (!moved || prevDist - newDist < 0.08)) {
-            _chooseDetour(blocker, diff);
+            _chooseDetour(blocker, _tempDiff);
           }
         }
 
@@ -335,8 +373,23 @@ class NPCComponent extends PositionComponent {
         _currentActivity.contains('sitting') &&
         _state != NPCAnimationState.walking;
     final isWatering =
-        _currentActivity.contains('watering') &&
+        (_currentActivity.contains('watering') ||
+            _currentActivity == 'tending_yard') &&
         _state != NPCAnimationState.walking;
+    final isWorking =
+        (_currentActivity == 'working_bench' ||
+            _currentActivity == 'tending_shop') &&
+        _state != NPCAnimationState.walking;
+    final isShopping =
+        (_currentActivity == 'shopping' ||
+            _currentActivity == 'visiting_market_stall') &&
+        _state != NPCAnimationState.walking;
+    final isEating =
+        (_currentActivity == 'eating_lunch' ||
+            _currentActivity == 'lunch_break') &&
+        _state != NPCAnimationState.walking;
+    final isFishing =
+        _currentActivity == 'fishing' && _state != NPCAnimationState.walking;
     final playBounce = _currentActivity.contains('playing')
         ? sin(_blinkTimer * 5.0 + id.hashCode).abs() * 1.6
         : 0.0;
@@ -534,6 +587,82 @@ class NPCComponent extends PositionComponent {
         1.1,
         _fillPaint,
       );
+    } else if (isWorking) {
+      final swing = sin(_blinkTimer * 6.0) * 1.8;
+      _fillPaint.color = const ui.Color(0xFF8D6E63);
+      canvas.drawRect(
+        ui.Rect.fromLTWH(
+          cx + unit * 1.5,
+          cy - unit * 0.2 + swing,
+          unit * 0.45,
+          unit * 1.3,
+        ),
+        _fillPaint,
+      );
+      _fillPaint.color = const ui.Color(0xFF90A4AE);
+      canvas.drawRect(
+        ui.Rect.fromLTWH(
+          cx + unit * 1.25,
+          cy - unit * 0.45 + swing,
+          unit * 0.95,
+          unit * 0.45,
+        ),
+        _fillPaint,
+      );
+    } else if (isShopping) {
+      _fillPaint.color = const ui.Color(0xFFD49B54);
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(
+            cx + unit * 1.45,
+            cy + unit * 0.3,
+            unit * 1.15,
+            unit * 0.95,
+          ),
+          const ui.Radius.circular(1.5),
+        ),
+        _fillPaint,
+      );
+      canvas.drawRect(
+        ui.Rect.fromLTWH(
+          cx + unit * 1.6,
+          cy + unit * 0.05,
+          unit * 0.8,
+          unit * 0.3,
+        ),
+        _outlinePaint,
+      );
+    } else if (isEating) {
+      _fillPaint.color = const ui.Color(0xFFF4C57A);
+      canvas.drawCircle(
+        ui.Offset(cx + unit * 1.7, cy - unit * 0.2),
+        unit * 0.45,
+        _fillPaint,
+      );
+    } else if (isFishing) {
+      _fillPaint.color = const ui.Color(0xFF795548);
+      canvas.drawLine(
+        ui.Offset(cx + unit * 1.4, cy + unit * 0.2),
+        ui.Offset(cx + unit * 3.1, cy - unit * 1.1),
+        _outlinePaint,
+      );
+      _fillPaint.color = const ui.Color(0xFFE53935);
+      canvas.drawCircle(
+        ui.Offset(
+          cx + unit * 3.1,
+          cy + unit * 0.4 + sin(_blinkTimer * 2.5) * 1.1,
+        ),
+        1.1,
+        _fillPaint,
+      );
+    } else if (_currentActivity == 'playing_ball' &&
+        _state != NPCAnimationState.walking) {
+      _fillPaint.color = const ui.Color(0xFFFFCA28);
+      canvas.drawCircle(
+        ui.Offset(cx + unit * 1.8, cy + unit * 0.7 - playBounce),
+        unit * 0.45,
+        _fillPaint,
+      );
     }
 
     if (npcData.role == NPCRole.farmer) {
@@ -616,6 +745,18 @@ class NPCComponent extends PositionComponent {
       );
       canvas.drawRRect(bubbleRRect, _bubblePaint);
       canvas.drawRRect(bubbleRRect, _outlinePaint);
+      _fillPaint.color = const ui.Color(0xFF5D4037);
+      final pulseIdx = (_blinkTimer * 3.0).floor() % 3;
+      for (int i = 0; i < 3; i++) {
+        canvas.drawCircle(
+          ui.Offset(
+            cx + (i - 1) * unit * 0.65,
+            headRect.top - unit * 1.4 - (i == pulseIdx ? 0.6 : 0.0),
+          ),
+          0.9,
+          _fillPaint,
+        );
+      }
     }
   }
 
@@ -654,6 +795,8 @@ class NPCComponent extends PositionComponent {
         return const ui.Color(0xFF5D3A24);
       case 'npc_child_zayd':
         return const ui.Color(0xFF261C15);
+      case 'npc_resident_hassan':
+        return const ui.Color(0xFF3A281E);
       default:
         return const ui.Color(0xFF5D4037);
     }
@@ -678,7 +821,9 @@ class NPCComponent extends PositionComponent {
             ? const ui.Color(0xFFEC407A)
             : const ui.Color(0xFF42A5F5);
       case NPCRole.resident:
-        return const ui.Color(0xFF7B1FA2);
+        return npcData.id == 'npc_resident_hassan'
+            ? const ui.Color(0xFF2E7D9B)
+            : const ui.Color(0xFF7B1FA2);
     }
   }
 }

@@ -1,0 +1,154 @@
+{
+  "project_info": {
+    "project_number": "647374585713",
+    "project_id": "my-little-town---pixel-days",
+    "storage_bucket": "my-little-town---pixel-days.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647374585713:android:326048014dc814f680c0d0",
+        "android_client_info": {
+          "package_name": "com.example.my_little_town"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDA0NJbxHjmKj5j-HltulsSb9XxknEdJyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "647374585713-7hsdkk77b7797t30pu4m50pk3kcefsaj.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.pixelDaysGame"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647374585713:android:22f252f933a013ea80c0d0",
+        "android_client_info": {
+          "package_name": "com.example.pixel_days_game"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDA0NJbxHjmKj5j-HltulsSb9XxknEdJyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "647374585713-7hsdkk77b7797t30pu4m50pk3kcefsaj.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.pixelDaysGame"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647374585713:android:6bd6612e61e30ca080c0d0",
+        "android_client_info": {
+          "package_name": "com.mylittletown.mygame.my_little_town"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDA0NJbxHjmKj5j-HltulsSb9XxknEdJyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "647374585713-7hsdkk77b7797t30pu4m50pk3kcefsaj.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.pixelDaysGame"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647374585713:android:3bbca7f1b604030b80c0d0",
+        "android_client_info": {
+          "package_name": "com.pixeldays.my_little_town_pixel_days"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDA0NJbxHjmKj5j-HltulsSb9XxknEdJyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "647374585713-fbnf4uf6fvq4hpkvffnlom5b4891i9jf.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "647374585713-7hsdkk77b7797t30pu4m50pk3kcefsaj.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.pixelDaysGame"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

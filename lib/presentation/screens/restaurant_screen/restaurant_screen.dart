@@ -16,6 +16,7 @@ class RestaurantScreen extends StatefulWidget {
     required this.onRestoreEnergy,
     required this.onChanged,
     required this.onClose,
+    this.onRestoreHunger,
   });
 
   final EconomyFeature economy;
@@ -23,6 +24,7 @@ class RestaurantScreen extends StatefulWidget {
   final ItemRegistry itemRegistry;
   final int energy;
   final void Function(int amount) onRestoreEnergy;
+  final void Function(int amount)? onRestoreHunger;
   final VoidCallback onChanged;
   final VoidCallback onClose;
 
@@ -37,10 +39,21 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     'vegetable_soup',
     'meal_fish_platter',
     'fresh_fish_meal',
+    'fruit_salad',
+    'food_cherry_tart',
+    'food_peach_cobbler',
+    'food_mango_smoothie',
   ];
 
+  late int _currentEnergy;
   String? _status;
   bool _ordering = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentEnergy = widget.energy;
+  }
 
   void _orderMeal(String itemId, {required bool eatNow}) {
     if (_ordering) return;
@@ -48,7 +61,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     if (item == null) return;
     final price = item.buyValue ?? 20;
     if (!widget.economy.canAfford(price)) {
-      setState(() => _status = 'Not enough coins ($price needed).');
+      setState(() => _status = 'Not enough coins ($price c needed).');
       return;
     }
 
@@ -56,7 +69,8 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     try {
       if (!eatNow) {
         final owned = widget.inventory.quantityOf(itemId);
-        if (owned == 0 && widget.inventory.isFull) {
+        if ((owned == 0 && widget.inventory.isFull) ||
+            owned + 1 > item.stackLimit) {
           setState(() => _status = 'Your Bag is full!');
           return;
         }
@@ -64,10 +78,25 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
         widget.inventory.add(itemId, 1, item);
         setState(() => _status = 'Packed ${item.name} into your Bag!');
       } else {
+        if (_currentEnergy >= 100) {
+          setState(
+            () => _status =
+                'Energy is already 100%! Pack this dish to your Bag instead.',
+          );
+          return;
+        }
         final gain = energyRestoreForItem(itemId);
+        final hGain = hungerRestoreForItem(itemId);
         widget.economy.removeCoins(price);
         widget.onRestoreEnergy(gain);
-        setState(() => _status = 'Enjoyed ${item.name}! (+$gain Energy)');
+        if (hGain > 0) {
+          widget.onRestoreHunger?.call(hGain);
+        }
+        _currentEnergy = (_currentEnergy + gain).clamp(0, 100);
+        setState(
+          () => _status =
+              'Enjoyed ${item.name}! (+$gain% Energy${hGain > 0 ? ', +$hGain% Hunger' : ''})',
+        );
       }
       widget.onChanged();
     } finally {
@@ -85,6 +114,19 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
           onPressed: widget.onClose,
         ),
         actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: AppTheme.cozyCard(radius: 16),
+            child: Text(
+              '⚡ $_currentEnergy%',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: CozyPalette.forestGreen,
+                fontSize: 12,
+              ),
+            ),
+          ),
           Container(
             margin: const EdgeInsets.only(right: 12),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
